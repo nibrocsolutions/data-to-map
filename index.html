@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0c0b09">
+  <meta name="description" content="Turn a list of concert dates into a map animation you can post.">
+  <meta name="robots" content="noindex">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'">
+  <title>Tourframe</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preload" href="fonts/InstrumentSerif-Italic.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <div class="app">
+    <section class="panel">
+      <header class="brand">
+        <span class="mark" aria-hidden="true"></span>
+        <div>
+          <h1>Tourframe</h1>
+          <p>Turn a list of shows into a map you can post.</p>
+        </div>
+      </header>
+
+      <label class="field" for="artist">Artist</label>
+      <input id="artist" class="text" type="text" autocomplete="off" autocapitalize="words" placeholder="Artist name" enterkeyhint="done">
+
+      <label class="field" for="deck">Subtitle</label>
+      <input id="deck" class="text" type="text" autocomplete="off" autocapitalize="words" placeholder="2026 U.S. Tour" enterkeyhint="done">
+
+      <div class="row-label">
+        <label class="field" for="data">Shows</label>
+        <span class="row-actions">
+          <button type="button" id="sample">Billy Strings sample</button>
+          <button type="button" id="clear">Clear</button>
+        </span>
+      </div>
+      <textarea id="data" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="2026-04-02, St. Augustine, FL, St. Augustine Amphitheatre&#10;2026-04-08, Tampa, FL, Benchmark International Arena&#10;2026-09-18, Denver, CO, Ball Arena"></textarea>
+      <div class="file-row">
+        <label class="file">
+          Import a file
+          <input id="file" type="file" accept=".csv,.txt,.json,text/csv,text/plain,application/json">
+        </label>
+        <p class="hint">One show per line. Drop a .csv, .txt, or .json file here.</p>
+      </div>
+      <p id="status" class="status" aria-live="polite">Loading the map…</p>
+      <ul id="problems" class="problems"></ul>
+
+      <details class="format">
+        <summary>How to format the list</summary>
+        <p>Use a header, then one show per line. Tabs from a spreadsheet work too.</p>
+        <pre>date,city,state,venue
+2026-04-02, Tampa, FL, Benchmark International Arena
+Apr 10 2026, Savannah, GA, Enmarket Arena</pre>
+        <p>Dates can be <code>2026-04-02</code>, <code>4/2/2026</code>, or <code>Apr 2 2026</code>. Pipes work when a venue has commas:</p>
+        <pre>2026-07-31 | Bethel, NY | Bethel Woods</pre>
+        <p>For a town that isn’t in the city list, add latitude and longitude:</p>
+        <pre>2026-08-01, Bethel, NY, Bethel Woods, 41.7009, -74.8698</pre>
+      </details>
+
+      <footer class="colophon">
+        <p>Nothing is uploaded. The animation is drawn in this browser.</p>
+        <p>Map outlines from the U.S. Census Bureau via us-atlas. City coordinates include GeoNames, used under CC BY 4.0.</p>
+      </footer>
+    </section>
+
+    <section class="stage-column">
+      <p class="mobile-brand">Tourframe</p>
+      <div class="stage-toolbar">
+        <div class="segmented" role="radiogroup" aria-label="Frame shape">
+          <button type="button" role="radio" data-aspect="16:9" aria-checked="true">16:9</button>
+          <button type="button" role="radio" data-aspect="1:1" aria-checked="false">Square</button>
+          <button type="button" role="radio" data-aspect="9:16" aria-checked="false">9:16</button>
+        </div>
+        <div class="swatches" role="group" aria-label="Accent color">
+          <button type="button" class="swatch" data-accent="ember" aria-pressed="true" aria-label="Ember"><span style="background:#ff7a3d"></span></button>
+          <button type="button" class="swatch" data-accent="gold" aria-pressed="false" aria-label="Gold"><span style="background:#e7b84a"></span></button>
+          <button type="button" class="swatch" data-accent="blue" aria-pressed="false" aria-label="Signal blue"><span style="background:#5ec8ff"></span></button>
+          <button type="button" class="swatch" data-accent="violet" aria-pressed="false" aria-label="Violet"><span style="background:#c4a1ff"></span></button>
+          <button type="button" class="swatch" data-accent="mint" aria-pressed="false" aria-label="Mint"><span style="background:#3ddec0"></span></button>
+          <label class="custom" title="Custom color">
+            <span class="sr">Custom color</span>
+            <input id="custom-accent" type="color" value="#ff7a3d">
+          </label>
+        </div>
+      </div>
+
+      <div class="frame">
+        <p id="loading" class="loading">Loading the map…</p>
+        <canvas id="stage" role="img" aria-label="Tour map"></canvas>
+      </div>
+
+      <div class="transport">
+        <button type="button" id="play" class="play" aria-pressed="false">Play</button>
+        <input id="scrub" type="range" min="0" max="1000" value="1000" aria-label="Animation position">
+        <span id="clock" class="clock">0:12 / 0:12</span>
+      </div>
+
+      <div class="options">
+        <label class="length" for="seconds">Length <span id="seconds-value">12s</span>
+          <input id="seconds" type="range" min="6" max="36" step="1" value="12">
+        </label>
+        <label class="check"><input id="loop" type="checkbox" checked> Loop</label>
+        <label class="check"><input id="credit" type="checkbox"> Credit line</label>
+        <p class="hint hint-desktop">8–15 seconds reads well as a post. Space plays and pauses.</p>
+      </div>
+
+      <div class="exports">
+        <button type="button" id="save-video" class="primary">Save video</button>
+        <button type="button" id="share-video">Share video</button>
+        <button type="button" id="save-poster">Save poster</button>
+      </div>
+      <p class="export-note">Video is an H.264 MP4 at 1080p, 16:9, square, or vertical. The poster is the frame you’re looking at.</p>
+    </section>
+  </div>
+  <p id="live" class="sr" aria-live="polite"></p>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
