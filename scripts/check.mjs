@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { geoAlbersUsa, geoContains } from "d3-geo";
-import { parseShows, parseDate, formatRange } from "../js/parse.js";
+import { parseShows, parseDate, formatRange, autoSubtitle } from "../js/parse.js";
 import { createIndex, buildTour, displayCity } from "../js/places.js";
 
 let failed = 0;
@@ -82,6 +82,19 @@ for (const stop of tour.stops) {
   }
 }
 assert(outside === 0, `${outside} sample stops fell outside their state polygon`);
+assert(autoSubtitle(parsed.shows, "Season") === "2026 Season", "subtitle suffix");
+
+for (const file of ["data/sample-road-trip.csv", "data/sample-season.csv", "data/sample-trail.csv"]) {
+  const next = parseShows(readFileSync(file, "utf8"));
+  assert(next.errors.length === 0, `${file} parse ${JSON.stringify(next.errors)}`);
+  const built = buildTour(next.shows, index);
+  assert(built.problems.length === 0, `${file} unplaced ${JSON.stringify(built.problems)}`);
+  assert(built.showCount === next.shows.length, `${file} count ${built.showCount}`);
+  for (const stop of built.stops) {
+    const feature = byAbbr.get(stop.state);
+    assert(feature && geoContains(feature, [stop.lon, stop.lat]), `${file} ${stop.city}, ${stop.state} outside polygon`);
+  }
+}
 
 if (failed) {
   console.error(`${failed} failed`);

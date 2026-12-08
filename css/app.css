@@ -31,6 +31,8 @@
   --accent: #ff7a3d;
   --accent-ink: #8d3414;
   --danger: #ffb0a1;
+  --on-ink: #1a1612;
+  --chip: rgba(20, 19, 16, 0.8);
   --sans: Outfit, "Avenir Next", "Segoe UI", sans-serif;
   --serif: "Instrument Serif", Palatino, "Iowan Old Style", serif;
   color-scheme: dark;
@@ -38,10 +40,34 @@
 
 * { box-sizing: border-box; }
 
+html[data-look="paper"] {
+  color-scheme: light;
+  --bg: #efe6d4;
+  --bg-2: #e4d7c2;
+  --ink: #1c1612;
+  --muted: #6b5e52;
+  --line: rgba(28, 22, 18, 0.16);
+  --danger: #9c2b22;
+  --on-ink: #f7f3ea;
+  --chip: rgba(255, 252, 246, 0.72);
+}
+
+html[data-look="field"] {
+  color-scheme: dark;
+  --bg: #07110d;
+  --bg-2: #102018;
+  --ink: #f3f7f2;
+  --muted: #9aafa0;
+  --line: rgba(243, 247, 242, 0.14);
+  --danger: #ffb0a1;
+  --on-ink: #07110d;
+  --chip: rgba(16, 32, 24, 0.85);
+}
+
 html, body {
   margin: 0;
   background:
-    radial-gradient(1200px 600px at 80% -10%, rgba(255, 122, 61, 0.08), transparent 55%),
+    radial-gradient(1200px 600px at 80% -10%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 55%),
     var(--bg);
   color: var(--ink);
   font-family: var(--sans);
@@ -98,7 +124,7 @@ button { cursor: pointer; }
   border: 1.5px solid var(--accent);
   position: relative;
   flex: none;
-  box-shadow: inset 0 0 0 5px rgba(255, 122, 61, 0.12);
+  box-shadow: inset 0 0 0 5px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 
 .mark::after {
@@ -133,7 +159,7 @@ button { cursor: pointer; }
 
 .text:focus, textarea:focus, button:focus-visible, input:focus-visible {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(255, 122, 61, 0.18);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent);
   outline: none;
 }
 
@@ -162,10 +188,14 @@ textarea {
   min-height: 32px;
   text-decoration: underline;
   text-underline-offset: 3px;
-  text-decoration-color: rgba(244, 239, 230, 0.35);
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
 }
 
-.file { cursor: pointer; }
+.file {
+  cursor: pointer;
+  white-space: nowrap;
+  flex: none;
+}
 
 .file input { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
@@ -176,6 +206,8 @@ textarea {
   align-items: baseline;
   margin-top: 8px;
 }
+
+.file-row .hint { flex: 1; min-width: 0; }
 
 .hint, .export-note, .colophon, .status {
   color: var(--muted);
@@ -252,12 +284,26 @@ textarea {
   flex-wrap: wrap;
 }
 
+.themes {
+  width: 100%;
+  margin-top: 18px;
+  flex-wrap: wrap;
+}
+
+.themes button {
+  flex: 1 1 auto;
+}
+
+.theme-blurb {
+  margin: 10px 0 2px;
+}
+
 .segmented {
   display: flex;
   border: 1px solid var(--line);
   border-radius: 999px;
   padding: 3px;
-  background: rgba(20, 19, 16, 0.8);
+  background: var(--chip);
 }
 
 .segmented button {
@@ -271,7 +317,7 @@ textarea {
 
 .segmented button[aria-checked="true"] {
   background: var(--ink);
-  color: #1a1612;
+  color: var(--on-ink);
 }
 
 .swatches { display: flex; align-items: center; }
@@ -454,7 +500,7 @@ input[type="range"]::-moz-range-thumb {
 
 .exports .primary {
   background: var(--ink);
-  color: #16130f;
+  color: var(--on-ink);
   border-color: transparent;
   font-weight: 600;
 }

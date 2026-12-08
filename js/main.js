@@ -1,10 +1,12 @@
 import { parseShows, formatRange, formatSpan, autoSubtitle } from "./parse.js";
 import { createIndex, buildTour } from "./places.js";
 import { ACCENTS, accentFromHex, drawFrame, projectsInUs } from "./render.js";
-import { canEncodeVideo, encodeMp4, exportPixels } from "./export.js";
+import { canEncodeVideo, encodeVideo, exportPixels } from "./export.js";
+import { THEMES, themeById } from "./themes.js";
 
 const RATIOS = { "16:9": "16 / 9", "1:1": "1 / 1", "9:16": "9 / 16" };
-const STORAGE_KEY = "tourframe.v1";
+const STORAGE_KEY = "tourframe.v2";
+const LEGACY_KEY = "tourframe.v1";
 
 const canvas = document.querySelector("#stage");
 const ctx = canvas.getContext("2d", { alpha: false });
@@ -30,7 +32,8 @@ const customColor = document.querySelector("#custom-accent");
 
 let features = [];
 let index = null;
-let sampleText = "";
+const samples = {};
+let theme = THEMES.tour;
 let aspect = "16:9";
 let accent = ACCENTS.ember;
 let seconds = 12;
@@ -55,11 +58,14 @@ function scene() {
     showCount: tour.showCount,
     cityCount: tour.cityCount,
     artist,
-    subtitle: typedDeck || (has ? autoSubtitle(shows) : "U.S. Tour"),
+    subtitle: typedDeck || (has ? autoSubtitle(shows, theme.subtitleSuffix) : theme.subtitleSuffix),
     span: has ? formatSpan(shows[0].date, shows[shows.length - 1].date) : "",
     range: has ? formatRange(shows[0].date, shows[shows.length - 1].date) : "",
     rangeFor: (stop) => formatRange(stop.start, stop.end),
     accent,
+    palette: theme,
+    noun: theme.noun,
+    nouns: theme.nouns,
     credit: creditEl.checked,
   };
 }
@@ -150,7 +156,7 @@ function recompute({ keepTime = false } = {}) {
   ];
   tour = next;
   if (!artistEl.value.trim() && parsed.artists.length === 1) artistEl.value = parsed.artists[0];
-  deckEl.placeholder = hasShows(next) ? autoSubtitle(next.shows) : "2026 U.S. Tour";
+  deckEl.placeholder = hasShows(next) ? autoSubtitle(next.shows, theme.subtitleSuffix) : theme.subtitleSuffix;
   renderStatus(problems);
   if (!keepTime) {
     pause();
@@ -166,13 +172,13 @@ function hasShows(next) {
 
 function renderStatus(problems) {
   if (!dataEl.value.trim()) {
-    statusEl.textContent = "Paste a tour, or load the Billy Strings sample.";
+    statusEl.textContent = theme.emptyStatus;
   } else if (!tour.stops.length) {
     statusEl.textContent = "Nothing landed on the map yet.";
   } else {
     const place = tour.cityCount === 1 ? "city" : "cities";
-    const shows = tour.showCount === 1 ? "show" : "shows";
-    statusEl.textContent = `${tour.showCount} ${shows} · ${tour.cityCount} ${place}`;
+    const events = tour.showCount === 1 ? theme.noun : theme.nouns;
+    statusEl.textContent = `${tour.showCount} ${events} · ${tour.cityCount} ${place}`;
   }
   problemsEl.replaceChildren();
   const visible = problems.slice(0, 6);
@@ -221,8 +227,8 @@ function tick(now) {
 }
 
 function slug() {
-  const base = (artistEl.value.trim() || "tour").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  return `${base || "tour"}-us-tour`;
+  const base = (artistEl.value.trim() || "map").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  return `${base || "map"}-${theme.fileSuffix}`;
 }
 
 async function deliver(blob, filename, type, share) {
@@ -251,11 +257,7 @@ async function saveVideo(share) {
     return;
   }
   if (!tour.stops.length) {
-    statusEl.textContent = "Add at least one show before saving a video.";
-    return;
-  }
-  if (!canEncodeVideo()) {
-    statusEl.textContent = "This browser can’t encode H.264 video. Save a poster, or open the page in Chrome or a current Safari.";
+    statusEl.textContent = `Add at least one ${theme.noun} before saving a video.`;
     return;
   }
   pause();
@@ -267,7 +269,7 @@ async function saveVideo(share) {
   const snapshot = scene();
   try {
     const [width, height] = exportPixels(aspect);
-    const blob = await encodeMp4({
+    const result = await encodeVideo({
       width,
       height,
       seconds,
@@ -275,15 +277,15 @@ async function saveVideo(share) {
         drawFrame(exportCtx, snapshot, time);
         t = time;
       },
-      onProgress: (progress) => {
-        statusEl.textContent = `Encoding ${Math.round(progress * 100)}%`;
+      onProgress: (progress, label) => {
+        statusEl.textContent = `${label || "Encoding"} ${Math.round(progress * 100)}%`;
         paint();
       },
       shouldCancel: () => cancelExport,
     });
-    await deliver(blob, `${slug()}.mp4`, "video/mp4", share);
-    renderStatus([]);
+    await deliver(result.blob, `${slug()}.${result.ext}`, result.mime, share);
     recompute({ keepTime: true });
+    if (result.ext === "webm") statusEl.textContent = "Saved a WebM recording. The poster is the sharper still.";
   } catch (error) {
     if (error.name !== "AbortError") {
       statusEl.textContent = error.message || "The video didn’t encode.";
@@ -315,9 +317,9 @@ async function savePoster() {
 }
 
 function loadSample() {
-  artistEl.value = "Billy Strings";
+  artistEl.value = theme.sampleTitle;
   deckEl.value = "";
-  dataEl.value = sampleText;
+  dataEl.value = samples[theme.id] || "";
   t = 1;
   recompute();
 }
@@ -333,6 +335,7 @@ function saveDraft() {
       seconds,
       credit: creditEl.checked,
       loop: loopEl.checked,
+      theme: theme.id,
     }));
   } catch {
     /* private mode */
@@ -341,7 +344,7 @@ function saveDraft() {
 
 function restoreDraft() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_KEY);
     if (!raw) return false;
     const draft = JSON.parse(raw);
     if (!draft || typeof draft.data !== "string" || !draft.data.trim()) return false;
@@ -352,7 +355,7 @@ function restoreDraft() {
     seconds = clampSeconds(draft.seconds);
     creditEl.checked = Boolean(draft.credit);
     loopEl.checked = draft.loop !== false;
-    applyAccent(draft.accent || "ember");
+    applyTheme(draft.theme || "tour", { accentId: draft.accent || themeById(draft.theme || "tour").accent });
     return true;
   } catch {
     return false;
@@ -416,7 +419,7 @@ artistEl.addEventListener("input", () => {
   saveDraft();
 });
 deckEl.addEventListener("input", () => {
-  deckEl.placeholder = autoSubtitle(tour.shows);
+  deckEl.placeholder = autoSubtitle(tour.shows, theme.subtitleSuffix);
   paint();
   saveDraft();
 });
@@ -438,6 +441,15 @@ fileEl.addEventListener("change", async () => {
   recompute();
 });
 
+for (const button of document.querySelectorAll("[data-theme]")) {
+  button.addEventListener("click", () => {
+    if (button.dataset.theme === theme.id) return;
+    const currentSample = (samples[theme.id] || "").trim();
+    const replace = !dataEl.value.trim() || dataEl.value.trim() === currentSample;
+    applyTheme(button.dataset.theme, { replaceSample: replace });
+    recompute({ keepTime: !replace });
+  });
+}
 for (const button of document.querySelectorAll("[data-aspect]")) {
   button.addEventListener("click", () => {
     aspect = button.dataset.aspect;
@@ -493,16 +505,57 @@ dataEl.addEventListener("drop", async (event) => {
   recompute();
 });
 
+function applyTheme(id, { replaceSample = false, accentId } = {}) {
+  const next = themeById(id);
+  theme = next;
+  document.documentElement.dataset.look = next.look;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.content = next.page;
+  const blurb = document.querySelector("#theme-blurb");
+  if (blurb) blurb.textContent = next.blurb;
+  const titleLabel = document.querySelector("#artist-label");
+  if (titleLabel) titleLabel.textContent = next.titleLabel;
+  artistEl.placeholder = next.titlePlaceholder;
+  const listLabel = document.querySelector("#data-label");
+  if (listLabel) listLabel.textContent = next.listLabel;
+  const sampleBtn = document.querySelector("#sample");
+  if (sampleBtn) sampleBtn.textContent = next.sampleButton;
+  const hint = document.querySelector("#hint");
+  if (hint) hint.textContent = `${next.hint} Drop a .csv, .txt, or .json file here.`;
+  dataEl.placeholder = next.placeholder;
+  const formatLead = document.querySelector("#format-lead");
+  if (formatLead) formatLead.textContent = next.formatLead;
+  const formatPre = document.querySelector("#format-pre");
+  if (formatPre) formatPre.textContent = next.formatExample;
+  for (const button of document.querySelectorAll("[data-theme]")) {
+    button.setAttribute("aria-checked", String(button.dataset.theme === next.id));
+  }
+  if (replaceSample) {
+    artistEl.value = next.sampleTitle;
+    deckEl.value = "";
+    dataEl.value = samples[next.id] || "";
+  }
+  applyAccent(accentId || next.accent);
+}
+
 async function boot() {
   try {
-    const [states, cities, sample] = await Promise.all([
+    const files = [
+      ["tour", "data/sample-billy-strings.csv"],
+      ["drive", "data/sample-road-trip.csv"],
+      ["season", "data/sample-season.csv"],
+      ["trail", "data/sample-trail.csv"],
+    ];
+    const [states, cities, ...texts] = await Promise.all([
       fetch("data/states.json").then((response) => response.json()),
       fetch("data/cities.json").then((response) => response.json()),
-      fetch("data/sample-billy-strings.csv").then((response) => response.text()),
+      ...files.map(([, url]) => fetch(url).then((response) => response.text())),
     ]);
     features = states.features;
     index = createIndex(cities);
-    sampleText = sample.trim();
+    files.forEach(([id], i) => {
+      samples[id] = texts[i].trim();
+    });
     await Promise.all([
       document.fonts.load('italic 72px "Instrument Serif"'),
       document.fonts.load('600 24px Outfit'),
@@ -512,9 +565,8 @@ async function boot() {
     secondsEl.value = String(seconds);
     secondsValue.textContent = `${seconds}s`;
     applyAspectButtons();
-    applyAccent(accent.id === "custom" ? accent.core : accent.id);
-    if (!restored) loadSample();
-    else recompute({ keepTime: false });
+    if (!restored) applyTheme("tour", { replaceSample: true });
+    recompute({ keepTime: false });
     loading.hidden = true;
     resize();
     new ResizeObserver(() => resize()).observe(canvas.parentElement);
@@ -526,7 +578,7 @@ async function boot() {
 
 if (!navigator.share) shareBtn.hidden = true;
 if (!canEncodeVideo()) {
-  videoBtn.title = "Video export needs Chrome or a current version of Safari.";
+  videoBtn.title = "Video export needs a browser that can record a canvas.";
 }
 
 boot();

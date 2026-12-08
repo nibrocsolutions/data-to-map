@@ -1,6 +1,6 @@
 # Tourframe
 
-Paste a list of shows and Tourframe draws them, in order, across a map of the United States. Play the route, then save an H.264 MP4 or a PNG poster sized for a post: 16:9, square, or 9:16.
+Paste a dated list and Tourframe draws it, in order, across a map of the United States. Four themes share that map: a concert tour, a road trip, a season, and a trail. Play the route, then save an MP4 or a PNG poster sized for a post: 16:9, square, or 9:16.
 
 The site is static. A Raspberry Pi only has to serve the files. The phone or laptop you open it on does the drawing, so an iPhone on Safari or Chrome can export the video.
 
@@ -46,8 +46,9 @@ Then open `http://127.0.0.1:8068`. The page is a set of static files, so any sim
 
 ## Make a map
 
-1. Type the artist. Leave the subtitle blank and Tourframe uses the year in the dates, such as “2026 U.S. Tour”.
-2. Paste one show per line, or import a `.csv`, `.txt`, or `.json` file.
+1. Pick a theme. Tour, Road trip, Season, and Trail change the labels, the sample, and the look of the map. The geography stays the United States.
+2. Type the name. Leave the subtitle blank and Tourframe uses the year plus the theme, such as “2026 U.S. Tour” or “2026 Season”.
+3. Paste one stop per line, or import a `.csv`, `.txt`, or `.json` file. The last column is a venue, a note, a matchup, or an event, depending on the theme. Switching themes keeps a list you edited.
 
 ```
 date,city,state,venue
@@ -71,11 +72,9 @@ If a town isn’t in the city list, add coordinates:
 
 Cities that need a state, such as Portland or Charleston, are called out under the list instead of being guessed.
 
-**Billy Strings sample** loads his published 2026 U.S. dates so you can see a full route immediately. Treat it as a demo and replace it with the dates you actually want to post.
+Each theme has a sample. **Tour** loads Billy Strings’ published 2026 U.S. dates. The road trip, season, and trail samples are demos, not real schedules. Replace them with the dates you actually want to post.
 
-Choose a frame (16:9, square, or 9:16), a length (8–15 seconds is a good post), and a color. Play draws the route. The scrubber parks on any frame. **Save poster** downloads that frame as a PNG. **Save video** builds a 1080p H.264 MP4. On an iPhone, **Share video** opens the share sheet.
-
-Video export uses the browser’s encoder (WebCodecs). Current Chrome and Safari can do it. If a browser can’t, the poster still saves. Nothing you type is uploaded.
+Choose a frame (16:9, square, or 9:16), a length (8–15 seconds is a good post), and a color. Play draws the route. The scrubber parks on any frame. **Save poster** downloads that frame as a PNG. **Save video** tries an H.264 MP4, then a smaller size, then a recording if this browser refuses the first format. On an iPhone, **Share video** opens the share sheet. The poster still saves if a video cannot be built. Nothing you type is uploaded.
 
 Your last list is kept in this browser only.
 
