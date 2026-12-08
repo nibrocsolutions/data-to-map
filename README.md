@@ -22,9 +22,9 @@ cd data-to-map
 docker compose up -d --build
 ```
 
-Open `http://<the-pi>:8080`. On the same network, `hostname -I` prints the address. `http://raspberrypi.local:8080` often works as well.
+Open `http://<the-pi>:8068`. On the same network, `hostname -I` prints the address. `http://raspberrypi.local:8068` often works as well.
 
-The container listens on port 80 inside and publishes **8080** on the Pi. Change the left-hand port in `docker-compose.yml` if you want a different one. `restart: unless-stopped` brings it back after a reboot.
+The container listens on port 80 inside and publishes **8068** on the Pi. `restart: unless-stopped` brings it back after a reboot.
 
 To update after a new clone or pull:
 
@@ -39,10 +39,10 @@ Older Pi OS images ship the `docker-compose` command (with a hyphen) instead of 
 From this folder:
 
 ```bash
-python3 -m http.server 8080
+python3 -m http.server 8068
 ```
 
-Then open `http://127.0.0.1:8080`. The page is a set of static files, so any simple web server will do.
+Then open `http://127.0.0.1:8068`. The page is a set of static files, so any simple web server will do.
 
 ## Make a map
 
