@@ -291,11 +291,11 @@ textarea {
   flex-wrap: wrap;
 }
 
-.themes button, .maps button {
+.themes button, .maps button, .grains button {
   flex: 1 1 auto;
 }
 
-.maps {
+.maps, .grains {
   width: 100%;
   margin-top: 8px;
 }

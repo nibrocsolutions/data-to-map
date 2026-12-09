@@ -119,7 +119,7 @@ function layoutKey(scene, width, height) {
   let sum = width * 13 + height;
   for (const stop of scene.stops) sum += stop.lat * 1000 + stop.lon + stop.count + (Number(stop.value) || 0);
   const regions = scene.stops.map((stop) => stop.region || "").join(",");
-  return `${scene.mapId || "us"}:${scene.palette?.id || "tour"}:${sum}:${regions}:${scene.stops.length}`;
+  return `${scene.mapId || "us"}:${scene.grain || "both"}:${scene.palette?.id || "tour"}:${sum}:${regions}:${scene.stops.length}`;
 }
 
 function ensureLayout(ctx, scene) {
@@ -437,7 +437,7 @@ function drawLabels(ctx, layout, accent, palette) {
   const placed = [];
   for (const index of candidates) {
     const stop = layout.placed[index];
-    const text = stop.city;
+    const text = stop.label || stop.city;
     const width = ctx.measureText(text).width;
     const above = stop.y > map.y + map.h * 0.18;
     let x = stop.x;
@@ -549,9 +549,12 @@ function drawType(ctx, layout, scene, frame) {
   ctx.textBaseline = "top";
   fillTracked(ctx, indexLabel, card.x, card.y + s * 0.016, s * 0.004, "left");
 
-  const cityWord = scene.cityCount === 1 ? "city" : "cities";
+  const unitCount = scene.unitCount ?? scene.cityCount;
+  const unitWord = scene.unitWord || (unitCount === 1 ? "city" : "cities");
   const where = stop.county || stop.state;
-  const headline = outro ? `${scene.cityCount} ${cityWord}` : `${stop.city}, ${where}`;
+  const headline = outro
+    ? `${unitCount} ${unitWord}`
+    : (scene.grain === "regions" && stop.regionName ? stop.regionName : `${stop.city}, ${where}`);
   const headlineSize = fitFont(ctx, headline, card.w, s * (portrait ? 0.078 : 0.048), 400, SERIF, true);
   ctx.fillStyle = scene.palette.ink;
   ctx.fillText(headline, card.x, card.y + s * (portrait ? 0.055 : 0.042));
@@ -624,8 +627,10 @@ export function drawFrame(ctx, scene, t) {
   const frame = sampleFrame(layout.placed.length, Math.min(1, Math.max(0, t)));
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(layout.base, 0, 0);
-  drawHighlights(ctx, layout, frame, scene.accent, scene.palette);
-  drawLegend(ctx, layout, scene);
+  if (scene.grain !== "places") {
+    drawHighlights(ctx, layout, frame, scene.accent, scene.palette);
+    drawLegend(ctx, layout, scene);
+  }
   drawRoute(ctx, layout, frame, scene.accent);
   drawPins(ctx, layout, frame, scene.accent, scene.palette);
   if (frame.mode === "outro") drawLabels(ctx, layout, scene.accent, scene.palette);

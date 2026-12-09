@@ -39,6 +39,12 @@
         <button type="button" role="radio" data-map="us" aria-checked="true">United States</button>
         <button type="button" role="radio" data-map="nc" aria-checked="false">North Carolina</button>
       </div>
+      <div class="segmented grains" role="radiogroup" aria-label="Data">
+        <button type="button" role="radio" data-grain="both" aria-checked="true">Both</button>
+        <button type="button" role="radio" data-grain="places" aria-checked="false">Cities</button>
+        <button type="button" role="radio" data-grain="regions" id="grain-regions" aria-checked="false">States</button>
+      </div>
+      <p id="grain-blurb" class="hint theme-blurb">Cities and states together.</p>
 
       <label class="field" id="artist-label" for="artist">Artist</label>
       <input id="artist" class="text" type="text" autocomplete="off" autocapitalize="words" placeholder="Artist name" enterkeyhint="done">

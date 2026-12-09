@@ -67,6 +67,14 @@ STATE_NAME_TO_ABBR["washington dc"] = "dc";
 STATE_NAME_TO_ABBR["washington d c"] = "dc";
 STATE_NAME_TO_ABBR["d c"] = "dc";
 
+export function stateName(abbr) {
+  const key = String(abbr || "").toUpperCase();
+  for (const [code, name] of Object.values(FIPS_TO_STATE)) {
+    if (code === key) return name;
+  }
+  return key;
+}
+
 export function normalizeState(raw) {
   if (raw == null) return "";
   const s = String(raw)

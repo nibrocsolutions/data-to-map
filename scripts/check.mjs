@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { geoAlbersUsa, geoContains } from "d3-geo";
 import { parseShows, parseDate, formatRange, formatWhen, formatValue, autoSubtitle } from "../js/parse.js";
 import { createIndex, buildTour, displayCity } from "../js/places.js";
-import { clipToMap, MAPS } from "../js/maps.js";
+import { clipToMap, MAPS, rollupRegions } from "../js/maps.js";
 
 let failed = 0;
 function assert(cond, message) {
@@ -107,6 +107,36 @@ assert(charlotte?.county === "Mecklenburg", `Charlotte county ${charlotte?.count
 const huntersville = ncBuilt.stops.find((stop) => stop.city === "Huntersville");
 assert(huntersville?.county === "Mecklenburg", `Huntersville county ${huntersville?.county}`);
 assert(charlotte?.region === huntersville?.region, "Charlotte and Huntersville share a county");
+const ncRegions = rollupRegions(ncBuilt.stops, counties.features, MAPS.nc);
+const meck = ncRegions.find((stop) => stop.county === "Mecklenburg");
+assert(meck && meck.value === (charlotte.value + huntersville.value), `Mecklenburg total ${meck?.value}`);
+assert(meck?.regionName === "Mecklenburg County", `Mecklenburg card ${meck?.regionName}`);
+assert(Number.isFinite(meck?.lat) && Number.isFinite(meck?.lon), "Mecklenburg centroid");
+
+const stateOnly = parseShows("date,state,attendance\n2026-04-02,Florida,8200");
+assert(stateOnly.errors.length === 0, `state row ${JSON.stringify(stateOnly.errors)}`);
+assert(stateOnly.shows[0]?.city === "" && stateOnly.shows[0]?.value === 8200, "state row fields");
+const stateBuilt = clipToMap(buildTour(stateOnly.shows, index), MAPS.us, states.features, "regions");
+assert(stateBuilt.problems.length === 0, `state placed ${JSON.stringify(stateBuilt.problems)}`);
+const florida = rollupRegions(stateBuilt.stops, states.features, MAPS.us)[0];
+assert(florida?.regionName.includes("Florida"), `Florida name ${florida?.regionName}`);
+assert(Number.isFinite(florida?.lat) && Number.isFinite(florida?.lon), "Florida centroid");
+const stateAsCities = clipToMap(buildTour(stateOnly.shows, index), MAPS.us, states.features, "places");
+assert(stateAsCities.stops.length === 0 && /Switch Data to States/.test(stateAsCities.problems[0]?.message || ""), "cities mode rejects a state row");
+
+const countyOnly = parseShows("date,county,attendance\n2026-05-05,Mecklenburg,4200");
+const countyBuilt = clipToMap(buildTour(countyOnly.shows, index), MAPS.nc, counties.features, "regions");
+assert(countyBuilt.problems.length === 0 && countyBuilt.stops[0]?.county === "Mecklenburg", `county row ${JSON.stringify(countyBuilt.problems)} ${countyBuilt.stops[0]?.county}`);
+
+const rolled = rollupRegions(
+  clipToMap(buildTour(parsed.shows, index), MAPS.us, states.features).stops,
+  states.features,
+  MAPS.us,
+);
+const usClipped = clipToMap(buildTour(parsed.shows, index), MAPS.us, states.features);
+assert(rolled.length === usClipped.regionCount, `state rollup ${rolled.length} vs ${usClipped.regionCount}`);
+assert(rolled.every((stop) => Number.isFinite(stop.lat) && Number.isFinite(stop.lon)), "every state centroid");
+assert(rolled.some((stop) => stop.regionName.includes("Florida")), "Billy Strings reaches Florida");
 
 for (const file of ["data/sample-road-trip.csv", "data/sample-season.csv", "data/sample-trail.csv"]) {
   const next = parseShows(readFileSync(file, "utf8"));

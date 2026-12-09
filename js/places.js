@@ -228,6 +228,21 @@ export function buildTour(shows, index) {
       });
       continue;
     }
+    if (!String(show.city || "").trim()) {
+      const state = normalizeState(show.state);
+      const county = String(show.county || "").trim();
+      if (!state && !county) {
+        problems.push({ line: show.line, message: "Missing a city." });
+        continue;
+      }
+      located.push({
+        ...show,
+        city: "",
+        county,
+        state: state ? state.toUpperCase() : "",
+      });
+      continue;
+    }
     const hit = locate(index, show.city, show.state);
     if (hit.error) {
       problems.push({ line: show.line, message: hit.error });

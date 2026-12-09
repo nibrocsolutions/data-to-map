@@ -47,9 +47,10 @@ Then open `http://127.0.0.1:8068`. The page is a set of static files, so any sim
 ## Make a map
 
 1. Pick a map. United States colors each state. North Carolina colors each county and only keeps towns in the state.
-2. Pick a theme. Tour, Road trip, Season, and Trail change the labels, the sample, and the look.
-3. Type the name. Leave the subtitle blank and the year plus the map is used, such as “2026 U.S. Tour” or “2026 N.C. Season”.
-4. Paste one stop per line, or import a `.csv`, `.txt`, or `.json` file. Add a value column (`attendance`, `miles`, `crowd`, or `value`) to color the map by that total. Without a value column, color follows how many rows landed in each state or county. A time can follow the date: `2026-05-02 19:30`. Switching themes or maps keeps a list you edited.
+2. Pick the data. **Both** draws cities and the state or county colors. **Cities** draws only the towns. **States** or **Counties** draws only those areas. A list can be towns, or just states and counties with a date and a number.
+3. Pick a theme. Tour, Road trip, Season, and Trail change the labels, the sample, and the look.
+4. Type the name. Leave the subtitle blank and the year plus the map is used, such as “2026 U.S. Tour” or “2026 N.C. Season”.
+5. Paste one stop per line, or import a `.csv`, `.txt`, or `.json` file. Add a value column (`attendance`, `miles`, `crowd`, or `value`) to color the map by that total. Without a value column, color follows how many rows landed in each state or county. A time can follow the date: `2026-05-02 19:30`. A state or county can stand without a city: `2026-04-02, Florida, 8200`. Switching the data, the theme, or the map keeps a list you edited.
 
 ```
 date,city,state,venue
