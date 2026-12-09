@@ -46,7 +46,7 @@ Then open `http://127.0.0.1:8068`. The page is a set of static files, so any sim
 
 ## Make a map
 
-1. Pick a map. United States colors each state. North Carolina colors each county and only keeps towns in the state. Name a few states or counties, such as New Hanover, Brunswick, and Pender, and the map draws only those.
+1. Pick a map. United States colors each state. North Carolina colors each county, labels every county, and only keeps towns in the state. Name a few states or counties, such as New Hanover, Brunswick, and Pender, and the map draws only those.
 2. Pick the data. **Both** draws cities and the state or county colors. **Cities** draws only the towns. **States** or **Counties** draws only those areas. A list can be towns, or just states and counties with a date and a number.
 3. Pick a theme. Tour, Road trip, Season, and Trail change the labels, the sample, and the look.
 4. Type the name. Leave the subtitle blank and the year plus the map is used, such as “2026 U.S. Tour” or “2026 N.C. Season”.
