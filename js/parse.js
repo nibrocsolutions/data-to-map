@@ -13,6 +13,7 @@ const HEADER_FIELDS = {
   date: "date", showdate: "date", day: "date",
   city: "city", town: "city",
   state: "state", st: "state", region: "state",
+  county: "county", counties: "county",
   venue: "venue", location: "venue", place: "venue",
   note: "venue", notes: "venue", opponent: "venue", event: "venue", detail: "venue",
   value: "value", amount: "value", total: "value", count: "value", number: "value",
@@ -148,10 +149,17 @@ function rowToShow(cells, columns, line) {
   let lat = null;
   let lon = null;
 
+  let county = columns ? String(get("county", -1) || "").trim() : "";
+
   if (!columns && cells.length === 2) {
     city = cells[1];
     state = "";
     venue = "";
+  } else if (!columns && cells.length === 3 && normalizeState(cells[1])) {
+    city = "";
+    state = cells[1];
+    venue = "";
+    value = numberOrNull(cells[2]);
   } else if (!columns && looksLikeCoordPair(cells[5], cells[6])) {
     value = numberOrNull(cells[4]);
     lat = numberOrNull(cells[5]);
@@ -180,10 +188,10 @@ function rowToShow(cells, columns, line) {
     if (!venue && state) venue = state;
     state = "";
   }
-  if (!city) return { error: "Missing a city." };
+  if (!city && !normalizeState(state) && !county) return { error: "Missing a city." };
 
   const artist = (get("artist", -1) || "").trim();
-  return { show: { date, time, city, state, venue, value, lat, lon, line, artist } };
+  return { show: { date, time, city, state, county, venue, value, lat, lon, line, artist } };
 }
 
 export function parseShows(text) {
@@ -256,15 +264,15 @@ function parseJson(data) {
       item.city ?? item.town ?? "",
       item.state ?? item.st ?? "",
       item.venue ?? item.location ?? "",
+      item.value ?? item.amount ?? item.attendance ?? item.total ?? item.miles ?? "",
       item.lat ?? item.latitude ?? "",
       item.lon ?? item.lng ?? item.longitude ?? "",
+      item.county ?? "",
     ];
-    const result = rowToShow(cells, null, index + 1);
+    const result = rowToShow(cells, ["date", "city", "state", "venue", "value", "lat", "lon", "county"], index + 1);
     if (result.error) errors.push({ line: index + 1, message: result.error });
     else {
       if (item.artist) result.show.artist = String(item.artist);
-      const explicit = numberOrNull(item.value ?? item.amount ?? item.attendance ?? item.total ?? item.miles);
-      if (explicit != null) result.show.value = explicit;
       if (item.time) result.show.time = parseTime(item.time) || result.show.time;
       shows.push(result.show);
       if (result.show.artist) artists.add(result.show.artist);

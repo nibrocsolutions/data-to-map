@@ -3,11 +3,11 @@ import { createIndex, buildTour } from "./places.js";
 import { ACCENTS, accentFromHex, drawFrame } from "./render.js";
 import { canEncodeVideo, encodeVideo, exportPixels } from "./export.js";
 import { THEMES, themeById } from "./themes.js";
-import { MAPS, mapById, clipToMap } from "./maps.js";
+import { MAPS, mapById, clipToMap, rollupRegions } from "./maps.js";
 
 const RATIOS = { "16:9": "16 / 9", "1:1": "1 / 1", "9:16": "9 / 16" };
-const STORAGE_KEY = "tourframe.v3";
-const LEGACY_KEYS = ["tourframe.v2", "tourframe.v1"];
+const STORAGE_KEY = "tourframe.v4";
+const LEGACY_KEYS = ["tourframe.v3", "tourframe.v2", "tourframe.v1"];
 
 const canvas = document.querySelector("#stage");
 const ctx = canvas.getContext("2d", { alpha: false });
@@ -37,6 +37,7 @@ let index = null;
 const samples = {};
 let theme = THEMES.tour;
 let mapId = "us";
+let grain = "both";
 let aspect = "16:9";
 let accent = ACCENTS.ember;
 let seconds = 12;
@@ -51,16 +52,24 @@ let spoken = "";
 
 function scene() {
   const shows = tour.shows;
-  const has = tour.stops.length > 0;
+  const stops = visibleStops();
+  const has = stops.length > 0;
   const typedArtist = artistEl.value.trim();
   const typedDeck = deckEl.value.trim();
   const artist = typedArtist || (has ? "Untitled" : "Data to Map");
+  const unitCount = grain === "regions" ? stops.length : tour.cityCount;
+  const unitWord = grain === "regions"
+    ? (unitCount === 1 ? activeMap().regionNoun : activeMap().regionNouns)
+    : (unitCount === 1 ? "city" : "cities");
   return {
     features: activeFeatures(),
     mapId,
-    stops: tour.stops,
+    grain,
+    stops,
     showCount: tour.showCount,
     cityCount: tour.cityCount,
+    unitCount,
+    unitWord,
     artist,
     subtitle: typedDeck || (has ? autoSubtitle(shows, deckSuffix()) : deckSuffix()),
     span: has ? formatSpan(shows[0].date, shows[shows.length - 1].date) : "",
@@ -90,6 +99,17 @@ function deckSuffix() {
 
 function sampleKey() {
   return mapId === "nc" ? "nc" : theme.id;
+}
+
+function visibleStops() {
+  return grain === "regions" ? (tour.regionStops || []) : (tour.stops || []);
+}
+
+function grainBlurb() {
+  const regions = activeMap().regionNouns;
+  if (grain === "places") return "Cities and towns only. The state and county colors stay off.";
+  if (grain === "regions") return `${regions[0].toUpperCase()}${regions.slice(1)} only. City names stay off.`;
+  return `Cities and ${regions} together.`;
 }
 
 function resize() {
@@ -136,20 +156,23 @@ function paint() {
 
 function ariaLabel(frame) {
   const current = scene();
-  if (!tour.stops.length) return `Empty map of ${activeMap().label}. Add places to draw a route.`;
+  const stops = current.stops;
+  if (!stops.length) return `Empty map of ${activeMap().label}. Add places to draw a route.`;
   if (frame.mode === "outro" || frame.mode === "empty") {
-    return `${current.artist}, ${current.subtitle}. ${tour.cityCount} cities and ${tour.showCount} ${theme.nouns}.`;
+    return `${current.artist}, ${current.subtitle}. ${current.unitCount} ${current.unitWord} and ${tour.showCount} ${theme.nouns}.`;
   }
-  const stop = tour.stops[frame.slot];
+  const stop = stops[frame.slot];
   if (!stop) return current.artist;
-  return `${current.artist}. Stop ${frame.slot + 1} of ${tour.stops.length}: ${stop.city}, ${stop.state}.`;
+  const place = grain === "regions" ? stop.regionName : `${stop.city}, ${stop.state}`;
+  return `${current.artist}. Stop ${frame.slot + 1} of ${stops.length}: ${place}.`;
 }
 
 function spokenLine(frame) {
   if (!playing || !tour.stops.length) return "";
-  const stop = tour.stops[frame.slot];
+  const stop = visibleStops()[frame.slot];
   if (!stop) return "";
-  return `${stop.city}, ${stop.state}. ${formatRange(stop.start, stop.end)}.`;
+  const place = grain === "regions" ? stop.regionName : `${stop.city}, ${stop.state}`;
+  return `${place}. ${formatRange(stop.start, stop.end)}.`;
 }
 
 function clockText(value) {
@@ -162,7 +185,8 @@ function clockText(value) {
 function recompute({ keepTime = false } = {}) {
   const parsed = parseShows(dataEl.value);
   const built = buildTour(parsed.shows, index);
-  const next = clipToMap(built, activeMap(), activeFeatures());
+  const next = clipToMap(built, activeMap(), activeFeatures(), grain);
+  next.regionStops = rollupRegions(next.stops, activeFeatures(), activeMap());
   next.valueLabel = parsed.valueLabel || (next.valued ? "value" : theme.nouns);
   const problems = [
     ...parsed.errors.map((error) => `Line ${error.line}: ${error.message}`),
@@ -174,7 +198,7 @@ function recompute({ keepTime = false } = {}) {
   renderStatus(problems);
   if (!keepTime) {
     pause();
-    t = next.stops.length ? 1 : 0;
+    t = (grain === "regions" ? next.regionStops.length : next.stops.length) ? 1 : 0;
   }
   paint();
   saveDraft();
@@ -192,8 +216,11 @@ function renderStatus(problems) {
   } else {
     const place = tour.cityCount === 1 ? "city" : "cities";
     const events = tour.showCount === 1 ? theme.noun : theme.nouns;
-    const regions = tour.regionCount === 1 ? activeMap().regionNoun : activeMap().regionNouns;
-    statusEl.textContent = `${tour.showCount} ${events} · ${tour.cityCount} ${place} · ${tour.regionCount} ${regions}`;
+    const regionCount = (tour.regionStops || []).length;
+    const regions = regionCount === 1 ? activeMap().regionNoun : activeMap().regionNouns;
+    if (grain === "places") statusEl.textContent = `${tour.showCount} ${events} · ${tour.cityCount} ${place}`;
+    else if (grain === "regions") statusEl.textContent = `${tour.showCount} ${events} · ${regionCount} ${regions}`;
+    else statusEl.textContent = `${tour.showCount} ${events} · ${tour.cityCount} ${place} · ${regionCount} ${regions}`;
   }
   problemsEl.replaceChildren();
   const visible = problems.slice(0, 6);
@@ -210,7 +237,7 @@ function renderStatus(problems) {
 }
 
 function play() {
-  if (!tour.stops.length || exporting) return;
+  if (!visibleStops().length || exporting) return;
   if (t >= 0.999) t = 0;
   playing = true;
   playBtn.textContent = "Pause";
@@ -271,7 +298,7 @@ async function saveVideo(share) {
     cancelExport = true;
     return;
   }
-  if (!tour.stops.length) {
+  if (!visibleStops().length) {
     statusEl.textContent = `Add at least one ${theme.noun} before saving a video.`;
     return;
   }
@@ -352,6 +379,7 @@ function saveDraft() {
       loop: loopEl.checked,
       theme: theme.id,
       map: mapId,
+      grain,
     }));
   } catch {
     /* private mode */
@@ -373,6 +401,7 @@ function restoreDraft() {
     loopEl.checked = draft.loop !== false;
     applyTheme(draft.theme || "tour", { accentId: draft.accent || themeById(draft.theme || "tour").accent });
     applyMap(draft.map || "us");
+    applyGrain(draft.grain || "both");
     return true;
   } catch {
     return false;
@@ -476,6 +505,13 @@ for (const button of document.querySelectorAll("[data-map]")) {
     recompute({ keepTime: !replace });
   });
 }
+for (const button of document.querySelectorAll("[data-grain]")) {
+  button.addEventListener("click", () => {
+    if (button.dataset.grain === grain) return;
+    applyGrain(button.dataset.grain);
+    recompute({ keepTime: false });
+  });
+}
 for (const button of document.querySelectorAll("[data-aspect]")) {
   button.addEventListener("click", () => {
     aspect = button.dataset.aspect;
@@ -566,6 +602,17 @@ function applyTheme(id, { replaceSample = false, accentId } = {}) {
   applyAccent(accentId || next.accent);
 }
 
+function applyGrain(id) {
+  grain = id === "places" || id === "regions" ? id : "both";
+  for (const button of document.querySelectorAll("[data-grain]")) {
+    button.setAttribute("aria-checked", String(button.dataset.grain === grain));
+  }
+  const regionButton = document.querySelector("#grain-regions");
+  if (regionButton) regionButton.textContent = mapId === "nc" ? "Counties" : "States";
+  const blurb = document.querySelector("#grain-blurb");
+  if (blurb) blurb.textContent = grainBlurb();
+}
+
 function applyMap(id, { replaceSample = false } = {}) {
   mapId = mapById(id).id;
   for (const button of document.querySelectorAll("[data-map]")) {
@@ -576,6 +623,7 @@ function applyMap(id, { replaceSample = false } = {}) {
   const valueNote = document.querySelector("#format-value");
   if (valueNote) valueNote.textContent = activeMap().valueHint;
   canvas.setAttribute("aria-label", `Map of ${activeMap().label}`);
+  applyGrain(grain);
   if (replaceSample) {
     artistEl.value = mapId === "nc" ? MAPS.nc.sampleTitle : theme.sampleTitle;
     deckEl.value = "";

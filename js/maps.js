@@ -1,6 +1,7 @@
-import { geoContains } from "./vendor/d3-geo.js";
+import { geoCentroid, geoContains } from "./vendor/d3-geo.js";
 import { projectsInUs } from "./render.js";
 import { clusterStops } from "./places.js";
+import { normalizeState, stateName } from "./states.js";
 
 export const MAPS = {
   us: {
@@ -36,27 +37,101 @@ export function countyAt(features, lon, lat) {
   const point = [lon, lat];
   for (const feature of features) {
     if (geoContains(feature, point)) {
-      return { fips: feature.properties.fips || feature.properties.key, name: feature.properties.name };
+      return { fips: feature.properties.fips || feature.properties.key, name: feature.properties.name, feature };
     }
   }
   return null;
+}
+
+export function countyByName(features, name) {
+  const key = String(name || "")
+    .toLowerCase()
+    .replace(/\./g, "")
+    .replace(/\bcounty\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!key) return null;
+  const feature = features.find((item) => item.properties.name.toLowerCase() === key);
+  if (!feature) return null;
+  return { fips: feature.properties.fips || feature.properties.key, name: feature.properties.name, feature };
+}
+
+function centroidOf(feature) {
+  if (!feature) return null;
+  const point = geoCentroid(feature);
+  if (!point || !Number.isFinite(point[0]) || !Number.isFinite(point[1])) return null;
+  return { lon: point[0], lat: point[1] };
 }
 
 /**
  * Keep rows that fall on this map, tag each one with the region that should be colored,
  * and fold them back into stops.
  */
-export function clipToMap(tour, map, features) {
+export function clipToMap(tour, map, features, grain = "both") {
   const problems = [...tour.problems];
   const shows = [];
   for (const show of tour.shows) {
     if (map.id === "nc") {
-      const county = countyAt(features, show.lon, show.lat);
+      const hasPoint = show.lat != null && show.lon != null;
+      const located = hasPoint ? countyAt(features, show.lon, show.lat) : null;
+      const county = located || (!hasPoint || show.county ? countyByName(features, show.county || show.city) : null);
       if (!county) {
-        problems.push({ line: show.line, message: `${show.city} sits outside North Carolina.` });
+        const label = show.city || show.county || "That row";
+        problems.push({ line: show.line, message: `${label} sits outside North Carolina.` });
         continue;
       }
-      shows.push({ ...show, region: county.fips, county: county.name });
+      let lat = show.lat;
+      let lon = show.lon;
+      if (lat == null || lon == null) {
+        if (grain === "places") {
+          problems.push({ line: show.line, message: `${county.name} has no town. Switch Data to Counties to map it.` });
+          continue;
+        }
+        const center = centroidOf(county.feature || features.find((item) => (item.properties.fips || item.properties.key) === county.fips));
+        if (!center) {
+          problems.push({ line: show.line, message: `${county.name} could not be placed.` });
+          continue;
+        }
+        lat = center.lat;
+        lon = center.lon;
+      }
+      shows.push({
+        ...show,
+        city: show.city || county.name,
+        state: "NC",
+        region: county.fips,
+        county: county.name,
+        lat,
+        lon,
+      });
+      continue;
+    }
+    if (show.lat == null || show.lon == null) {
+      const abbr = (normalizeState(show.state) || show.state || "").toUpperCase();
+      const feature = features.find((item) => item.properties.abbr === abbr || item.properties.key === abbr);
+      const label = stateName(abbr) || show.county || "That row";
+      if (grain === "places") {
+        problems.push({ line: show.line, message: `${label} has no city. Switch Data to States to map it.` });
+        continue;
+      }
+      if (!feature) {
+        problems.push({ line: show.line, message: `${show.state || label} isn’t a state on this map.` });
+        continue;
+      }
+      const center = centroidOf(feature);
+      if (!center) {
+        problems.push({ line: show.line, message: `${label} could not be placed.` });
+        continue;
+      }
+      shows.push({
+        ...show,
+        city: show.city || stateName(feature.properties.abbr),
+        state: feature.properties.abbr,
+        region: feature.properties.abbr,
+        county: "",
+        lat: center.lat,
+        lon: center.lon,
+      });
       continue;
     }
     if (!projectsInUs(show.lon, show.lat)) {
@@ -75,4 +150,50 @@ export function clipToMap(tour, map, features) {
     regionCount: new Set(stops.map((stop) => stop.region)).size,
     valued,
   };
+}
+
+/** One stop per state or county, in the order each area is first reached. */
+export function rollupRegions(stops, features, map) {
+  const rows = [];
+  const byKey = new Map();
+  for (const stop of stops) {
+    if (!stop.region) continue;
+    let row = byKey.get(stop.region);
+    if (!row) {
+      const feature = features.find((item) => item.properties.key === stop.region || item.properties.abbr === stop.region || item.properties.fips === stop.region);
+      const shortName = map.id === "nc"
+        ? (stop.county || feature?.properties.name || "County")
+        : (stateName(stop.region) || stop.region);
+      const center = centroidOf(feature);
+      row = {
+        key: `region|${stop.region}`,
+        region: stop.region,
+        regionName: map.id === "nc" ? `${shortName} County` : shortName,
+        label: shortName,
+        city: shortName,
+        state: map.id === "nc" ? "NC" : stop.region,
+        county: map.id === "nc" ? shortName : "",
+        lat: center?.lat ?? stop.lat,
+        lon: center?.lon ?? stop.lon,
+        start: stop.start,
+        end: stop.end,
+        time: stop.time || "",
+        count: 0,
+        value: 0,
+        venues: [],
+      };
+      byKey.set(stop.region, row);
+      rows.push(row);
+    }
+    row.end = stop.end;
+    row.count += stop.count || 1;
+    row.value += Number(stop.value) || 0;
+    if (stop.venue && !row.venues.includes(stop.venue)) row.venues.push(stop.venue);
+  }
+  for (const row of rows) {
+    row.venue = row.venues.length > 2
+      ? `${row.venues[0]} + ${row.venues.length - 1} more`
+      : row.venues.join(" · ");
+  }
+  return rows;
 }
