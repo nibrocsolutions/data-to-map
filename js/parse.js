@@ -15,6 +15,9 @@ const HEADER_FIELDS = {
   state: "state", st: "state", region: "state",
   venue: "venue", location: "venue", place: "venue",
   note: "venue", notes: "venue", opponent: "venue", event: "venue", detail: "venue",
+  value: "value", amount: "value", total: "value", count: "value", number: "value",
+  data: "value", attendance: "value", score: "value", miles: "value", sales: "value",
+  crowd: "value",
   lat: "lat", latitude: "lat",
   lon: "lon", lng: "lon", longitude: "lon",
   artist: "artist", team: "artist", name: "artist", trip: "artist",
@@ -94,6 +97,31 @@ function detectDelimiter(lines) {
   return ",";
 }
 
+function parseTime(raw) {
+  const match = String(raw || "").match(/(\d{1,2}):(\d{2})\s*([ap]m)?/i);
+  if (!match) return "";
+  let hour = Number(match[1]);
+  const minute = Number(match[2]);
+  if (minute > 59 || hour > 23) return "";
+  const suffix = (match[3] || "").toLowerCase();
+  if (suffix === "pm" && hour < 12) hour += 12;
+  if (suffix === "am" && hour === 12) hour = 0;
+  if (suffix && hour > 23) return "";
+  return `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+function looksLikeCoordPair(a, b) {
+  let lat = numberOrNull(a);
+  let lon = numberOrNull(b);
+  if (lat == null || lon == null) return false;
+  if (Math.abs(lat) > 90 && Math.abs(lon) <= 90) {
+    const swap = lat;
+    lat = lon;
+    lon = swap;
+  }
+  return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && (Math.abs(lat) > 15 || Math.abs(lon) > 50);
+}
+
 function numberOrNull(raw) {
   if (raw == null || raw === "") return null;
   const n = Number(String(raw).trim());
@@ -108,21 +136,35 @@ function rowToShow(cells, columns, line) {
     }
     return cells[index] ?? "";
   };
-  const date = parseDate(get("date", 0));
-  if (!date) return { error: `Couldn’t read a date in “${get("date", 0) || cells[0] || "this row"}”.` };
+  const rawDate = get("date", 0);
+  const date = parseDate(rawDate);
+  if (!date) return { error: `Couldn’t read a date in “${rawDate || cells[0] || "this row"}”.` };
+  const time = parseTime(rawDate);
 
   let city = get("city", 1);
   let state = get("state", 2);
   let venue = get("venue", 3);
-  let lat = numberOrNull(get("lat", 4));
-  let lon = numberOrNull(get("lon", 5));
+  let value = null;
+  let lat = null;
+  let lon = null;
 
   if (!columns && cells.length === 2) {
     city = cells[1];
     state = "";
     venue = "";
-    lat = null;
-    lon = null;
+  } else if (!columns && looksLikeCoordPair(cells[5], cells[6])) {
+    value = numberOrNull(cells[4]);
+    lat = numberOrNull(cells[5]);
+    lon = numberOrNull(cells[6]);
+  } else if (!columns && looksLikeCoordPair(cells[4], cells[5])) {
+    lat = numberOrNull(cells[4]);
+    lon = numberOrNull(cells[5]);
+  } else if (!columns && cells.length >= 5) {
+    value = numberOrNull(cells[4]);
+  } else if (columns) {
+    value = numberOrNull(get("value", -1));
+    lat = numberOrNull(get("lat", -1));
+    lon = numberOrNull(get("lon", -1));
   }
 
   if (lat != null && lon != null && Math.abs(lat) > 90 && Math.abs(lon) <= 90) {
@@ -141,18 +183,18 @@ function rowToShow(cells, columns, line) {
   if (!city) return { error: "Missing a city." };
 
   const artist = (get("artist", -1) || "").trim();
-  return { show: { date, city, state, venue, lat, lon, line, artist } };
+  return { show: { date, time, city, state, venue, value, lat, lon, line, artist } };
 }
 
 export function parseShows(text) {
   const raw = String(text || "").replace(/^\uFEFF/, "").trim();
-  if (!raw) return { shows: [], errors: [], artists: [] };
+  if (!raw) return { shows: [], errors: [], artists: [], valueLabel: "" };
 
   if (raw.startsWith("[") || raw.startsWith("{")) {
     try {
       return parseJson(JSON.parse(raw));
     } catch {
-      return { shows: [], errors: [{ line: 1, message: "That JSON didn’t parse." }], artists: [] };
+      return { shows: [], errors: [{ line: 1, message: "That JSON didn’t parse." }], artists: [], valueLabel: "" };
     }
   }
 
@@ -163,7 +205,7 @@ export function parseShows(text) {
     if (!trimmed || trimmed.startsWith("#")) continue;
     content.push({ text: trimmed, line: i + 1 });
   }
-  if (!content.length) return { shows: [], errors: [], artists: [] };
+  if (!content.length) return { shows: [], errors: [], artists: [], valueLabel: "" };
 
   const delim = detectDelimiter(content.map((row) => row.text));
   const table = content.map((row) => ({ cells: splitDelimited(row.text, delim), line: row.line }));
@@ -186,7 +228,13 @@ export function parseShows(text) {
     }
   }
   shows.sort((a, b) => a.date.localeCompare(b.date) || a.line - b.line);
-  return { shows, errors, artists: [...artists] };
+  let valueLabel = "";
+  if (columns?.includes("value")) {
+    valueLabel = table[0].cells[columns.indexOf("value")].trim().toLowerCase();
+  } else if (shows.some((show) => show.value != null)) {
+    valueLabel = "value";
+  }
+  return { shows, errors, artists: [...artists], valueLabel };
 }
 
 function parseJson(data) {
@@ -215,12 +263,16 @@ function parseJson(data) {
     if (result.error) errors.push({ line: index + 1, message: result.error });
     else {
       if (item.artist) result.show.artist = String(item.artist);
+      const explicit = numberOrNull(item.value ?? item.amount ?? item.attendance ?? item.total ?? item.miles);
+      if (explicit != null) result.show.value = explicit;
+      if (item.time) result.show.time = parseTime(item.time) || result.show.time;
       shows.push(result.show);
       if (result.show.artist) artists.add(result.show.artist);
     }
   });
   shows.sort((a, b) => a.date.localeCompare(b.date) || a.line - b.line);
-  return { shows, errors, artists: [...artists] };
+  const valueLabel = shows.some((show) => show.value != null) ? "value" : "";
+  return { shows, errors, artists: [...artists], valueLabel };
 }
 
 const MONTH_LABEL = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -243,6 +295,30 @@ export function formatRange(start, end) {
   if (a.y === b.y && a.m === b.m) return `${MONTH_LABEL[a.m - 1]} ${a.d}–${b.d}, ${a.y}`;
   if (a.y === b.y) return `${MONTH_LABEL[a.m - 1]} ${a.d} – ${MONTH_LABEL[b.m - 1]} ${b.d}, ${a.y}`;
   return `${formatDay(start)} – ${formatDay(end)}`;
+}
+
+export function formatClock(time) {
+  if (!time) return "";
+  const [hourRaw, minuteRaw] = String(time).split(":");
+  const hour = Number(hourRaw);
+  const minute = Number(minuteRaw);
+  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return "";
+  const suffix = hour >= 12 ? "PM" : "AM";
+  const clockHour = hour % 12 || 12;
+  return `${clockHour}:${String(minute).padStart(2, "0")} ${suffix}`;
+}
+
+export function formatValue(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "";
+  const digits = Number.isInteger(n) || Math.abs(n) >= 100 ? 0 : Math.abs(n) >= 10 ? 1 : 2;
+  return n.toLocaleString("en-US", { maximumFractionDigits: digits });
+}
+
+export function formatWhen(start, end, time) {
+  const range = formatRange(start, end);
+  if (time && start && start === end) return `${range} · ${formatClock(time)}`;
+  return range;
 }
 
 export function formatSpan(start, end) {

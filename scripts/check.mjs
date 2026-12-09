@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { geoAlbersUsa, geoContains } from "d3-geo";
-import { parseShows, parseDate, formatRange, autoSubtitle } from "../js/parse.js";
+import { parseShows, parseDate, formatRange, formatWhen, formatValue, autoSubtitle } from "../js/parse.js";
 import { createIndex, buildTour, displayCity } from "../js/places.js";
+import { clipToMap, MAPS } from "../js/maps.js";
 
 let failed = 0;
 function assert(cond, message) {
@@ -11,6 +12,8 @@ function assert(cond, message) {
   }
 }
 
+assert(formatWhen("2026-05-02", "2026-05-02", "19:30") === "May 2, 2026 · 7:30 PM", "time");
+assert(formatValue(1860) === "1,860", "value format");
 assert(parseDate("2026-04-02") === "2026-04-02", "iso date");
 assert(parseDate("4/2/2026") === "2026-04-02", "us date");
 assert(parseDate("Apr 2, 2026") === "2026-04-02", "month name");
@@ -83,6 +86,27 @@ for (const stop of tour.stops) {
 }
 assert(outside === 0, `${outside} sample stops fell outside their state polygon`);
 assert(autoSubtitle(parsed.shows, "Season") === "2026 Season", "subtitle suffix");
+
+const valued = parseShows(readFileSync("data/sample-road-trip.csv", "utf8"));
+assert(valued.valueLabel === "miles", `road trip label ${valued.valueLabel}`);
+assert(valued.shows[1].value === 174, `portland miles ${valued.shows[1].value}`);
+const timed = parseShows("2026-05-02 19:30, Asheville, NC, Market, 1860");
+assert(timed.shows[0]?.time === "19:30", `parsed time ${timed.shows[0]?.time}`);
+assert(timed.shows[0]?.value === 1860, `parsed value ${timed.shows[0]?.value}`);
+
+const counties = JSON.parse(readFileSync("data/nc-counties.json", "utf8"));
+assert(counties.features.length === 100, `nc counties ${counties.features.length}`);
+const ncParsed = parseShows(readFileSync("data/sample-north-carolina.csv", "utf8"));
+assert(ncParsed.errors.length === 0, `nc parse ${JSON.stringify(ncParsed.errors)}`);
+const ncBuilt = clipToMap(buildTour(ncParsed.shows, index), MAPS.nc, counties.features);
+assert(ncBuilt.problems.length === 0, `nc unplaced ${JSON.stringify(ncBuilt.problems)}`);
+assert(ncBuilt.showCount === ncParsed.shows.length, `nc count ${ncBuilt.showCount}`);
+assert(ncBuilt.regionCount >= 12, `nc counties used ${ncBuilt.regionCount}`);
+const charlotte = ncBuilt.stops.find((stop) => stop.city === "Charlotte");
+assert(charlotte?.county === "Mecklenburg", `Charlotte county ${charlotte?.county}`);
+const huntersville = ncBuilt.stops.find((stop) => stop.city === "Huntersville");
+assert(huntersville?.county === "Mecklenburg", `Huntersville county ${huntersville?.county}`);
+assert(charlotte?.region === huntersville?.region, "Charlotte and Huntersville share a county");
 
 for (const file of ["data/sample-road-trip.csv", "data/sample-season.csv", "data/sample-trail.csv"]) {
   const next = parseShows(readFileSync(file, "utf8"));

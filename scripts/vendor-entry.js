@@ -1,1 +1,1 @@
-export { geoAlbersUsa, geoPath } from "d3-geo";
+export { geoAlbers, geoAlbersUsa, geoContains, geoPath } from "d3-geo";

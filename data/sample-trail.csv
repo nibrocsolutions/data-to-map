@@ -1,13 +1,13 @@
-date,city,state,event
-2026-09-08,Boston,MA,Library talk
-2026-09-10,New York,NY,Town hall
-2026-09-12,Philadelphia,PA,Reading
-2026-09-15,Washington,DC,Press club
-2026-09-18,Pittsburgh,PA,University
-2026-09-21,Chicago,IL,Theater
-2026-09-24,Minneapolis,MN,Bookstore
-2026-09-27,Denver,CO,Auditorium
-2026-09-30,Austin,TX,Rally
-2026-10-03,Santa Fe,NM,Gallery
-2026-10-06,Los Angeles,CA,Closing night
-2026-10-08,San Francisco,CA,Encore
+date,city,state,event,crowd
+2026-09-08,Boston,MA,Library talk,420
+2026-09-10,New York,NY,Town hall,1800
+2026-09-12,Philadelphia,PA,Reading,640
+2026-09-15,Washington,DC,Press club,510
+2026-09-18,Pittsburgh,PA,University,730
+2026-09-21,Chicago,IL,Theater,1200
+2026-09-24,Minneapolis,MN,Bookstore,280
+2026-09-27,Denver,CO,Auditorium,960
+2026-09-30,Austin,TX,Rally,2400
+2026-10-03,Santa Fe,NM,Gallery,190
+2026-10-06,Los Angeles,CA,Closing night,1600
+2026-10-08,San Francisco,CA,Encore,1100

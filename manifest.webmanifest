@@ -1,6 +1,6 @@
 {
-  "name": "Tourframe",
-  "short_name": "Tourframe",
+  "name": "Data to Map",
+  "short_name": "Data to Map",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0c0b09",

@@ -104,6 +104,8 @@ for (const item of collection.features) {
   });
 }
 
+await import("./bake-nc.mjs");
+
 const cities = await loadCities();
 await writeFile("data/states.json", JSON.stringify(states));
 await writeFile("data/cities.json", JSON.stringify(cities));

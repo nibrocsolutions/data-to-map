@@ -106,9 +106,10 @@ button { cursor: pointer; }
   font-family: var(--serif);
   font-style: italic;
   font-weight: 400;
-  font-size: 40px;
-  letter-spacing: -0.03em;
-  line-height: 0.9;
+  font-size: 34px;
+  letter-spacing: -0.04em;
+  line-height: 0.95;
+  white-space: nowrap;
 }
 
 .brand p {
@@ -290,8 +291,13 @@ textarea {
   flex-wrap: wrap;
 }
 
-.themes button {
+.themes button, .maps button {
   flex: 1 1 auto;
+}
+
+.maps {
+  width: 100%;
+  margin-top: 8px;
 }
 
 .theme-blurb {
