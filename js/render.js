@@ -631,7 +631,9 @@ export function drawFrame(ctx, scene, t) {
     drawHighlights(ctx, layout, frame, scene.accent, scene.palette);
     drawLegend(ctx, layout, scene);
   }
-  drawRoute(ctx, layout, frame, scene.accent);
+  if (!(scene.grain === "regions" && scene.mapId === "nc")) {
+    drawRoute(ctx, layout, frame, scene.accent);
+  }
   drawPins(ctx, layout, frame, scene.accent, scene.palette);
   if (frame.mode === "outro") drawLabels(ctx, layout, scene.accent, scene.palette);
   drawType(ctx, layout, scene, frame);
