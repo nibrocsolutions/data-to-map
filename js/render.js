@@ -1,4 +1,4 @@
-import { geoAlbers, geoAlbersUsa, geoPath } from "./vendor/d3-geo.js";
+import { geoAlbers, geoAlbersUsa, geoCentroid, geoPath } from "./vendor/d3-geo.js";
 import { formatValue } from "./parse.js";
 
 const SERIF = '"Instrument Serif", Palatino, "Palatino Linotype", serif';
@@ -119,7 +119,18 @@ function layoutKey(scene, width, height) {
   let sum = width * 13 + height;
   for (const stop of scene.stops) sum += stop.lat * 1000 + stop.lon + stop.count + (Number(stop.value) || 0);
   const regions = scene.stops.map((stop) => stop.region || "").join(",");
-  return `${scene.mapId || "us"}:${scene.grain || "both"}:${scene.palette?.id || "tour"}:${sum}:${regions}:${scene.stops.length}`;
+  const scope = (scene.features || []).map((feature) => feature.properties.key || feature.properties.fips || feature.properties.abbr).join("|");
+  return `${scene.mapId || "us"}:${scene.scoped ? "scoped" : "full"}:${scope}:${scene.grain || "both"}:${scene.palette?.id || "tour"}:${sum}:${regions}:${scene.stops.length}`;
+}
+
+function projectionFor(scene) {
+  const features = scene.features || [];
+  const lower48 = features.length > 0 && features.every((feature) => {
+    const point = geoCentroid(feature);
+    return point && point[0] > -130 && point[0] < -66 && point[1] > 23 && point[1] < 50;
+  });
+  if (scene.mapId === "nc" || (scene.scoped && lower48)) return geoAlbers();
+  return geoAlbersUsa();
 }
 
 function ensureLayout(ctx, scene) {
@@ -129,7 +140,7 @@ function ensureLayout(ctx, scene) {
   if (cached && cached.key === key) return cached;
 
   const box = layoutFor(width, height);
-  const projection = (scene.mapId === "nc" ? geoAlbers() : geoAlbersUsa()).fitExtent(
+  const projection = projectionFor(scene).fitExtent(
     [[box.map.x, box.map.y], [box.map.x + box.map.w, box.map.y + box.map.h]],
     { type: "FeatureCollection", features: scene.features },
   );

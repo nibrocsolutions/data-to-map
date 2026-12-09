@@ -56,6 +56,38 @@ export function countyByName(features, name) {
   return { fips: feature.properties.fips || feature.properties.key, name: feature.properties.name, feature };
 }
 
+function parseInclude(raw) {
+  return String(raw || "")
+    .split(/[,;\n]+/)
+    .map((part) => part.replace(/^\s*and\s+/i, "").trim())
+    .filter(Boolean);
+}
+
+function matchState(features, name) {
+  const abbr = (normalizeState(name) || "").toUpperCase();
+  if (!abbr) return null;
+  return features.find((item) => item.properties.abbr === abbr || item.properties.key === abbr) || null;
+}
+
+/** Limit the basemap to the named states or counties. A blank list keeps the whole map. */
+export function selectFeatures(map, features, raw) {
+  const names = parseInclude(raw);
+  if (!names.length) return { features, scoped: false, unknown: [] };
+  const picked = [];
+  const unknown = [];
+  const seen = new Set();
+  for (const name of names) {
+    const feature = map.id === "nc" ? countyByName(features, name)?.feature : matchState(features, name);
+    if (!feature) unknown.push(name);
+    else if (!seen.has(feature)) {
+      seen.add(feature);
+      picked.push(feature);
+    }
+  }
+  if (!picked.length) return { features, scoped: false, unknown };
+  return { features: picked, scoped: true, unknown };
+}
+
 function centroidOf(feature) {
   if (!feature) return null;
   const point = geoCentroid(feature);
@@ -67,7 +99,7 @@ function centroidOf(feature) {
  * Keep rows that fall on this map, tag each one with the region that should be colored,
  * and fold them back into stops.
  */
-export function clipToMap(tour, map, features, grain = "both") {
+export function clipToMap(tour, map, features, grain = "both", { scoped = false } = {}) {
   const problems = [...tour.problems];
   const shows = [];
   for (const show of tour.shows) {
@@ -77,7 +109,10 @@ export function clipToMap(tour, map, features, grain = "both") {
       const county = located || (!hasPoint || show.county ? countyByName(features, show.county || show.city) : null);
       if (!county) {
         const label = show.city || show.county || "That row";
-        problems.push({ line: show.line, message: `${label} sits outside North Carolina.` });
+        const message = scoped
+          ? `${label} sits outside the counties on this map.`
+          : `${label} sits outside North Carolina.`;
+        problems.push({ line: show.line, message });
         continue;
       }
       let lat = show.lat;
@@ -115,7 +150,10 @@ export function clipToMap(tour, map, features, grain = "both") {
         continue;
       }
       if (!feature) {
-        problems.push({ line: show.line, message: `${show.state || label} isn’t a state on this map.` });
+        const message = scoped
+          ? `${label} isn’t one of the states on this map.`
+          : `${show.state || label} isn’t a state on this map.`;
+        problems.push({ line: show.line, message });
         continue;
       }
       const center = centroidOf(feature);
@@ -137,6 +175,14 @@ export function clipToMap(tour, map, features, grain = "both") {
     if (!projectsInUs(show.lon, show.lat)) {
       problems.push({ line: show.line, message: `${show.city}, ${show.state} sits outside the U.S. map.` });
       continue;
+    }
+    if (scoped) {
+      const abbr = (normalizeState(show.state) || show.state || "").toUpperCase();
+      const feature = features.find((item) => item.properties.abbr === abbr || item.properties.key === abbr);
+      if (!feature) {
+        problems.push({ line: show.line, message: `${show.city}, ${show.state} sits outside the states on this map.` });
+        continue;
+      }
     }
     shows.push({ ...show, region: show.state, county: "" });
   }

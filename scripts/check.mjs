@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { geoAlbersUsa, geoContains } from "d3-geo";
 import { parseShows, parseDate, formatRange, formatWhen, formatValue, autoSubtitle } from "../js/parse.js";
 import { createIndex, buildTour, displayCity } from "../js/places.js";
-import { clipToMap, MAPS, rollupRegions } from "../js/maps.js";
+import { clipToMap, MAPS, rollupRegions, selectFeatures } from "../js/maps.js";
 
 let failed = 0;
 function assert(cond, message) {
@@ -137,6 +137,25 @@ const usClipped = clipToMap(buildTour(parsed.shows, index), MAPS.us, states.feat
 assert(rolled.length === usClipped.regionCount, `state rollup ${rolled.length} vs ${usClipped.regionCount}`);
 assert(rolled.every((stop) => Number.isFinite(stop.lat) && Number.isFinite(stop.lon)), "every state centroid");
 assert(rolled.some((stop) => stop.regionName.includes("Florida")), "Billy Strings reaches Florida");
+
+const coastal = selectFeatures(MAPS.nc, counties.features, "New Hanover, Brunswick, and Pender");
+assert(coastal.scoped && coastal.features.length === 3, `coastal counties ${coastal.features.length}`);
+assert(
+  coastal.features.map((feature) => feature.properties.name).sort().join("|") === "Brunswick|New Hanover|Pender",
+  `coastal names ${coastal.features.map((feature) => feature.properties.name).join("|")}`,
+);
+const coastalNamed = selectFeatures(MAPS.nc, counties.features, "New Hanover County");
+assert(coastalNamed.features.length === 1 && coastalNamed.features[0].properties.name === "New Hanover", "county suffix");
+const mixedCounties = selectFeatures(MAPS.nc, counties.features, "New Hanover, Atlantis");
+assert(mixedCounties.scoped && mixedCounties.features.length === 1 && mixedCounties.unknown[0] === "Atlantis", "unknown county");
+const allCounties = selectFeatures(MAPS.nc, counties.features, "");
+assert(!allCounties.scoped && allCounties.features.length === 100, "blank include keeps every county");
+const coastClip = clipToMap(buildTour(ncParsed.shows, index), MAPS.nc, coastal.features, "both", { scoped: true });
+assert(coastClip.stops.some((stop) => stop.city === "Wilmington"), "Wilmington stays in New Hanover");
+assert(!coastClip.stops.some((stop) => stop.city === "Charlotte"), "Charlotte is outside the three counties");
+assert(coastClip.problems.some((problem) => /outside the counties/.test(problem.message)), "outside counties are reported");
+const twoStates = selectFeatures(MAPS.us, states.features, "FL, Georgia");
+assert(twoStates.scoped && twoStates.features.map((feature) => feature.properties.abbr).sort().join("|") === "FL|GA", "two states");
 
 for (const file of ["data/sample-road-trip.csv", "data/sample-season.csv", "data/sample-trail.csv"]) {
   const next = parseShows(readFileSync(file, "utf8"));

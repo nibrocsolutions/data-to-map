@@ -3,11 +3,11 @@ import { createIndex, buildTour } from "./places.js";
 import { ACCENTS, accentFromHex, drawFrame } from "./render.js";
 import { canEncodeVideo, encodeVideo, exportPixels } from "./export.js";
 import { THEMES, themeById } from "./themes.js";
-import { MAPS, mapById, clipToMap, rollupRegions } from "./maps.js";
+import { MAPS, mapById, clipToMap, rollupRegions, selectFeatures } from "./maps.js";
 
 const RATIOS = { "16:9": "16 / 9", "1:1": "1 / 1", "9:16": "9 / 16" };
-const STORAGE_KEY = "tourframe.v4";
-const LEGACY_KEYS = ["tourframe.v3", "tourframe.v2", "tourframe.v1"];
+const STORAGE_KEY = "tourframe.v5";
+const LEGACY_KEYS = ["tourframe.v4", "tourframe.v3", "tourframe.v2", "tourframe.v1"];
 
 const canvas = document.querySelector("#stage");
 const ctx = canvas.getContext("2d", { alpha: false });
@@ -15,6 +15,7 @@ const loading = document.querySelector("#loading");
 const artistEl = document.querySelector("#artist");
 const deckEl = document.querySelector("#deck");
 const dataEl = document.querySelector("#data");
+const includeEl = document.querySelector("#include");
 const statusEl = document.querySelector("#status");
 const problemsEl = document.querySelector("#problems");
 const playBtn = document.querySelector("#play");
@@ -61,8 +62,10 @@ function scene() {
   const unitWord = grain === "regions"
     ? (unitCount === 1 ? activeMap().regionNoun : activeMap().regionNouns)
     : (unitCount === 1 ? "city" : "cities");
+  const scope = currentScope();
   return {
-    features: activeFeatures(),
+    features: scope.features,
+    scoped: scope.scoped,
     mapId,
     grain,
     stops,
@@ -91,6 +94,16 @@ function activeMap() {
 
 function activeFeatures() {
   return mapId === "nc" ? featuresNc : featuresUs;
+}
+
+function currentScope() {
+  return selectFeatures(activeMap(), activeFeatures(), includeEl.value);
+}
+
+function joinNames(names) {
+  if (names.length <= 1) return names[0] || "";
+  if (names.length === 2) return `${names[0]} and ${names[1]}`;
+  return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
 }
 
 function deckSuffix() {
@@ -185,13 +198,20 @@ function clockText(value) {
 function recompute({ keepTime = false } = {}) {
   const parsed = parseShows(dataEl.value);
   const built = buildTour(parsed.shows, index);
-  const next = clipToMap(built, activeMap(), activeFeatures(), grain);
-  next.regionStops = rollupRegions(next.stops, activeFeatures(), activeMap());
+  const scope = currentScope();
+  const next = clipToMap(built, activeMap(), scope.features, grain, { scoped: scope.scoped });
+  next.regionStops = rollupRegions(next.stops, scope.features, activeMap());
   next.valueLabel = parsed.valueLabel || (next.valued ? "value" : theme.nouns);
   const problems = [
     ...parsed.errors.map((error) => `Line ${error.line}: ${error.message}`),
     ...next.problems.map((error) => error.line ? `Line ${error.line}: ${error.message}` : error.message),
   ];
+  if (scope.unknown.length) {
+    const noun = scope.unknown.length === 1 ? activeMap().regionNoun : activeMap().regionNouns;
+    const article = scope.unknown.length === 1 ? "a " : "";
+    const verb = scope.unknown.length === 1 ? "isn’t" : "aren’t";
+    problems.push(`${joinNames(scope.unknown)} ${verb} ${article}${noun} on this map.`);
+  }
   tour = next;
   if (!artistEl.value.trim() && parsed.artists.length === 1) artistEl.value = parsed.artists[0];
   deckEl.placeholder = hasShows(next) ? autoSubtitle(next.shows, deckSuffix()) : deckSuffix();
@@ -380,6 +400,7 @@ function saveDraft() {
       theme: theme.id,
       map: mapId,
       grain,
+      include: includeEl.value,
     }));
   } catch {
     /* private mode */
@@ -400,6 +421,7 @@ function restoreDraft() {
     creditEl.checked = Boolean(draft.credit);
     loopEl.checked = draft.loop !== false;
     applyTheme(draft.theme || "tour", { accentId: draft.accent || themeById(draft.theme || "tour").accent });
+    includeEl.value = draft.include || "";
     applyMap(draft.map || "us");
     applyGrain(draft.grain || "both");
     return true;
@@ -470,6 +492,7 @@ deckEl.addEventListener("input", () => {
   saveDraft();
 });
 dataEl.addEventListener("input", scheduleRecompute);
+includeEl.addEventListener("input", scheduleRecompute);
 document.querySelector("#sample").addEventListener("click", loadSample);
 document.querySelector("#clear").addEventListener("click", () => {
   dataEl.value = "";
@@ -623,6 +646,17 @@ function applyMap(id, { replaceSample = false } = {}) {
   const valueNote = document.querySelector("#format-value");
   if (valueNote) valueNote.textContent = activeMap().valueHint;
   canvas.setAttribute("aria-label", `Map of ${activeMap().label}`);
+  const includeLabel = document.querySelector("#include-label");
+  const includeBlurb = document.querySelector("#include-blurb");
+  if (mapId === "nc") {
+    if (includeLabel) includeLabel.textContent = "Counties on the map";
+    includeEl.placeholder = "All counties";
+    if (includeBlurb) includeBlurb.textContent = "Leave this blank for every county. Or name a few, such as New Hanover, Brunswick, Pender.";
+  } else {
+    if (includeLabel) includeLabel.textContent = "States on the map";
+    includeEl.placeholder = "All states";
+    if (includeBlurb) includeBlurb.textContent = "Leave this blank for every state. Or name a few, such as Florida, Georgia, North Carolina.";
+  }
   applyGrain(grain);
   if (replaceSample) {
     artistEl.value = mapId === "nc" ? MAPS.nc.sampleTitle : theme.sampleTitle;
