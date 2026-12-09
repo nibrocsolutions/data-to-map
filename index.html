@@ -4,13 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0c0b09">
-  <meta name="description" content="Turn dated stops into a map animation you can post. Tours, road trips, seasons, and trails, on a map of the United States.">
+  <meta name="description" content="Turn places, dates, and numbers into a map. Color the United States by state, or North Carolina by county.">
   <meta name="robots" content="noindex">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'">
-  <title>Tourframe</title>
+  <title>Data to Map</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icon-180.png">
   <link rel="manifest" href="manifest.webmanifest">
@@ -23,8 +23,8 @@
       <header class="brand">
         <span class="mark" aria-hidden="true"></span>
         <div>
-          <h1>Tourframe</h1>
-          <p id="tagline">Turn dated stops into a map you can post.</p>
+          <h1>Data to Map</h1>
+          <p id="tagline">Places, dates, and numbers, drawn on a map.</p>
         </div>
       </header>
 
@@ -35,6 +35,10 @@
         <button type="button" role="radio" data-theme="trail" aria-checked="false">Trail</button>
       </div>
       <p id="theme-blurb" class="hint theme-blurb">Concert dates, city by city.</p>
+      <div class="segmented maps" role="radiogroup" aria-label="Map">
+        <button type="button" role="radio" data-map="us" aria-checked="true">United States</button>
+        <button type="button" role="radio" data-map="nc" aria-checked="false">North Carolina</button>
+      </div>
 
       <label class="field" id="artist-label" for="artist">Artist</label>
       <input id="artist" class="text" type="text" autocomplete="off" autocapitalize="words" placeholder="Artist name" enterkeyhint="done">
@@ -68,7 +72,8 @@
 Apr 10 2026, Savannah, GA, Enmarket Arena</pre>
         <p>Dates can be <code>2026-04-02</code>, <code>4/2/2026</code>, or <code>Apr 2 2026</code>. Pipes work when a venue has commas:</p>
         <pre>2026-07-31 | Bethel, NY | Bethel Woods</pre>
-        <p>For a town that isn’t in the city list, add latitude and longitude:</p>
+        <p id="format-value">A value column colors each state by its total. Without one, color follows how many rows landed in each state.</p>
+        <p>A time can follow the date, such as <code>2026-05-02 19:30</code>. For a town that isn’t in the city list, add latitude and longitude:</p>
         <pre>2026-08-01, Bethel, NY, Bethel Woods, 41.7009, -74.8698</pre>
       </details>
 
@@ -79,7 +84,7 @@ Apr 10 2026, Savannah, GA, Enmarket Arena</pre>
     </section>
 
     <section class="stage-column">
-      <p class="mobile-brand">Tourframe</p>
+      <p class="mobile-brand">Data to Map</p>
       <div class="stage-toolbar">
         <div class="segmented" role="radiogroup" aria-label="Frame shape">
           <button type="button" role="radio" data-aspect="16:9" aria-checked="true">16:9</button>

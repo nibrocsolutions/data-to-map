@@ -1,13 +1,13 @@
-date,city,state,opponent
-2026-04-03,Seattle,WA,Away opener
-2026-04-05,Portland,OR,Series
-2026-04-08,San Francisco,CA,Night game
-2026-04-11,Los Angeles,CA,Weekend set
-2026-04-14,Phoenix,AZ,Day game
-2026-04-17,Denver,CO,Mile High
-2026-04-20,Dallas,TX,Series
-2026-04-23,Houston,TX,Night game
-2026-04-26,Atlanta,GA,Weekend set
-2026-04-29,Chicago,IL,Doubleheader
-2026-05-02,Minneapolis,MN,Series
-2026-05-05,Boston,MA,Finale
+date,city,state,opponent,attendance
+2026-04-03,Seattle,WA,Away opener,32100
+2026-04-05,Portland,OR,Series,18400
+2026-04-08,San Francisco,CA,Night game,41200
+2026-04-11,Los Angeles,CA,Weekend set,46800
+2026-04-14,Phoenix,AZ,Day game,27600
+2026-04-17,Denver,CO,Mile High,38400
+2026-04-20,Dallas,TX,Series,35200
+2026-04-23,Houston,TX,Night game,29800
+2026-04-26,Atlanta,GA,Weekend set,33500
+2026-04-29,Chicago,IL,Doubleheader,40100
+2026-05-02,Minneapolis,MN,Series,24300
+2026-05-05,Boston,MA,Finale,37200

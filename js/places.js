@@ -246,35 +246,7 @@ export function buildTour(shows, index) {
   }
 
   located.sort((a, b) => a.date.localeCompare(b.date) || a.line - b.line);
-
-  const stops = [];
-  for (const show of located) {
-    const key = `${show.city.toLowerCase()}|${show.state}`;
-    const last = stops[stops.length - 1];
-    if (last && last.key === key) {
-      last.end = show.date;
-      last.count += 1;
-      if (show.venue && !last.venues.includes(show.venue)) last.venues.push(show.venue);
-      continue;
-    }
-    stops.push({
-      key,
-      city: show.city,
-      state: show.state,
-      lat: show.lat,
-      lon: show.lon,
-      start: show.date,
-      end: show.date,
-      count: 1,
-      venues: show.venue ? [show.venue] : [],
-    });
-  }
-
-  for (const stop of stops) {
-    stop.venue = stop.venues.length > 2
-      ? `${stop.venues[0]} + ${stop.venues.length - 1} more`
-      : stop.venues.join(" · ");
-  }
+  const { stops } = clusterStops(located);
 
   return {
     shows: located,
@@ -283,4 +255,44 @@ export function buildTour(shows, index) {
     showCount: located.length,
     cityCount: stops.length,
   };
+}
+
+/** Fold consecutive rows in the same place into stops and total their values. */
+export function clusterStops(shows) {
+  const valued = shows.some((show) => show.value != null && Number.isFinite(Number(show.value)));
+  const stops = [];
+  for (const show of shows) {
+    const region = show.region || show.state;
+    const key = `${show.city.toLowerCase()}|${show.state}|${region}`;
+    const part = valued ? (Number(show.value) || 0) : 1;
+    const last = stops[stops.length - 1];
+    if (last && last.key === key) {
+      last.end = show.date;
+      last.count += 1;
+      last.value += part;
+      if (show.venue && !last.venues.includes(show.venue)) last.venues.push(show.venue);
+      continue;
+    }
+    stops.push({
+      key,
+      city: show.city,
+      state: show.state,
+      region,
+      county: show.county || "",
+      lat: show.lat,
+      lon: show.lon,
+      start: show.date,
+      end: show.date,
+      time: show.time || "",
+      count: 1,
+      value: part,
+      venues: show.venue ? [show.venue] : [],
+    });
+  }
+  for (const stop of stops) {
+    stop.venue = stop.venues.length > 2
+      ? `${stop.venues[0]} + ${stop.venues.length - 1} more`
+      : stop.venues.join(" · ");
+  }
+  return { stops, valued };
 }

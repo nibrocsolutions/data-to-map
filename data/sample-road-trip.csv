@@ -1,16 +1,16 @@
-date,city,state,note
-2026-06-03,Seattle,WA,Pike Place start
-2026-06-05,Portland,OR,Overnight
-2026-06-07,Bend,OR,High desert
-2026-06-09,Boise,ID,Along the river
-2026-06-11,Salt Lake City,UT,Great Salt Lake
-2026-06-13,Moab,UT,Arches
-2026-06-15,Denver,CO,Mile High
-2026-06-17,Santa Fe,NM,Canyon road
-2026-06-19,Austin,TX,Barton Springs
-2026-06-22,New Orleans,LA,French Quarter
-2026-06-24,Nashville,TN,Broadway
-2026-06-26,Asheville,NC,Blue Ridge
-2026-06-28,Charleston,SC,Battery
-2026-06-30,Savannah,GA,Squares
-2026-07-02,Miami,FL,Last swim
+date,city,state,note,miles
+2026-06-03,Seattle,WA,Pike Place start,40
+2026-06-05,Portland,OR,Overnight,174
+2026-06-07,Bend,OR,High desert,163
+2026-06-09,Boise,ID,Along the river,425
+2026-06-11,Salt Lake City,UT,Great Salt Lake,340
+2026-06-13,Moab,UT,Arches,234
+2026-06-15,Denver,CO,Mile High,330
+2026-06-17,Santa Fe,NM,Canyon road,390
+2026-06-19,Austin,TX,Barton Springs,680
+2026-06-22,New Orleans,LA,French Quarter,510
+2026-06-24,Nashville,TN,Broadway,530
+2026-06-26,Asheville,NC,Blue Ridge,410
+2026-06-28,Charleston,SC,Battery,250
+2026-06-30,Savannah,GA,Squares,108
+2026-07-02,Miami,FL,Last swim,480

@@ -1,4 +1,5 @@
-import { geoAlbersUsa, geoPath } from "./vendor/d3-geo.js";
+import { geoAlbers, geoAlbersUsa, geoPath } from "./vendor/d3-geo.js";
+import { formatValue } from "./parse.js";
 
 const SERIF = '"Instrument Serif", Palatino, "Palatino Linotype", serif';
 const SANS = 'Outfit, "Avenir Next", "Segoe UI", sans-serif';
@@ -116,8 +117,9 @@ const layoutCache = new WeakMap();
 
 function layoutKey(scene, width, height) {
   let sum = width * 13 + height;
-  for (const stop of scene.stops) sum += stop.lat * 1000 + stop.lon + stop.count;
-  return `${scene.palette?.id || "tour"}:${sum}:${scene.stops.length}`;
+  for (const stop of scene.stops) sum += stop.lat * 1000 + stop.lon + stop.count + (Number(stop.value) || 0);
+  const regions = scene.stops.map((stop) => stop.region || "").join(",");
+  return `${scene.mapId || "us"}:${scene.palette?.id || "tour"}:${sum}:${regions}:${scene.stops.length}`;
 }
 
 function ensureLayout(ctx, scene) {
@@ -127,7 +129,7 @@ function ensureLayout(ctx, scene) {
   if (cached && cached.key === key) return cached;
 
   const box = layoutFor(width, height);
-  const projection = geoAlbersUsa().fitExtent(
+  const projection = (scene.mapId === "nc" ? geoAlbers() : geoAlbersUsa()).fitExtent(
     [[box.map.x, box.map.y], [box.map.x + box.map.w, box.map.y + box.map.h]],
     { type: "FeatureCollection", features: scene.features },
   );
@@ -302,21 +304,98 @@ function drawRoute(ctx, layout, frame, accent) {
   }
 }
 
+function rampColor(t, accent, palette) {
+  const paper = palette?.look === "paper";
+  const from = mix(palette.land, paper ? accent.core : accent.hot, paper ? 0.3 : 0.24);
+  const to = paper ? mix(accent.deep, "#1a0c06", 0.18) : accent.core;
+  return mix(from, to, 0.15 + 0.85 * Math.min(1, Math.max(0, t)));
+}
+
+function regionTotals(placed) {
+  const totals = new Map();
+  for (const stop of placed) {
+    if (!stop.region) continue;
+    totals.set(stop.region, (totals.get(stop.region) || 0) + (Number(stop.value) || 0));
+  }
+  return totals;
+}
+
 function drawHighlights(ctx, layout, frame, accent, palette) {
+  const totals = regionTotals(layout.placed);
+  if (!totals.size || frame.mode === "intro" || frame.mode === "empty") return;
+  let min = Infinity;
+  let max = -Infinity;
+  for (const value of totals.values()) {
+    if (value < min) min = value;
+    if (value > max) max = value;
+  }
   const arrived = new Set();
-  const limit = frame.mode === "intro" ? -1 : frame.slot;
-  for (let i = 0; i <= limit && i < layout.placed.length; i++) {
-    if (i === frame.slot && frame.mode === "run" && frame.slot > 0 && frame.segT < 1) continue;
-    arrived.add(layout.placed[i].state);
+  if (frame.mode === "outro") {
+    for (const key of totals.keys()) arrived.add(key);
+  } else {
+    const limit = frame.slot;
+    for (let i = 0; i <= limit && i < layout.placed.length; i++) {
+      if (i === frame.slot && frame.mode === "run" && frame.slot > 0 && frame.segT < 1) continue;
+      arrived.add(layout.placed[i].region);
+    }
   }
   if (!arrived.size) return;
   const path = geoPath(layout.projection, ctx);
-  ctx.beginPath();
+  ctx.lineJoin = "round";
+  ctx.lineWidth = Math.max(0.8, layout.s * 0.00125);
   for (const feature of layout.features) {
-    if (arrived.has(feature.properties.abbr)) path(feature);
+    const key = feature.properties.key;
+    const value = totals.get(key);
+    if (value == null || !arrived.has(key)) continue;
+    const t = max > min ? (value - min) / (max - min) : 1;
+    ctx.beginPath();
+    path(feature);
+    ctx.fillStyle = rampColor(t, accent, palette);
+    ctx.fill();
+    ctx.strokeStyle = palette.line;
+    ctx.stroke();
   }
-  ctx.fillStyle = rgba(accent.core, palette?.wash ?? 0.16);
-  ctx.fill();
+}
+
+function drawLegend(ctx, layout, scene) {
+  const totals = regionTotals(layout.placed);
+  if (!totals.size) return;
+  const values = [...totals.values()];
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const { s, map } = layout;
+  const gap = s * 0.03;
+  const room = layout.width - layout.margin - (layout.card.x + layout.card.w) - gap;
+  const besideCard = !layout.portrait && room > s * 0.14;
+  const barW = besideCard
+    ? Math.min(map.w * 0.3, s * 0.24, room)
+    : Math.min(map.w * 0.42, s * 0.28);
+  const barH = Math.max(7, s * 0.011);
+  const x = besideCard ? layout.width - layout.margin - barW : map.x + map.w - barW - s * 0.012;
+  const y = besideCard ? layout.card.y : map.y + s * 0.012;
+  const title = `${scene.legend || "BY STATE"}${scene.valueLabel ? ` · ${scene.valueLabel.toUpperCase()}` : ""}`;
+  setFont(ctx, 600, s * 0.013, SANS);
+  ctx.textBaseline = "top";
+  ctx.fillStyle = scene.accent.core;
+  fitFont(ctx, title, barW, s * 0.013, 600, SANS);
+  fillTracked(ctx, title, x, y, s * 0.0022, "left");
+  const barY = y + s * 0.026;
+  const grad = ctx.createLinearGradient(x, barY, x + barW, barY);
+  grad.addColorStop(0, rampColor(0, scene.accent, scene.palette));
+  grad.addColorStop(1, rampColor(1, scene.accent, scene.palette));
+  ctx.fillStyle = grad;
+  ctx.fillRect(x, barY, barW, barH);
+  setFont(ctx, 500, s * 0.014, SANS);
+  const numY = barY + barH + s * 0.006;
+  const low = formatValue(min);
+  const high = min === max ? "" : formatValue(max);
+  ctx.fillStyle = scene.palette.ink;
+  ctx.textAlign = "left";
+  ctx.fillText(low, x, numY);
+  if (high) {
+    ctx.textAlign = "right";
+    ctx.fillText(high, x + barW, numY);
+  }
 }
 
 function drawPins(ctx, layout, frame, accent, palette) {
@@ -421,7 +500,7 @@ function drawType(ctx, layout, scene, frame) {
   ctx.textAlign = "left";
 
   const palette = scene.palette;
-  const kicker = (scene.subtitle || palette.subtitleSuffix || "U.S. Tour").toUpperCase();
+  const kicker = (scene.subtitle || "U.S. Tour").toUpperCase();
   const kickerSize = s * (portrait ? 0.028 : 0.021);
   setFont(ctx, 600, kickerSize, SANS);
   ctx.fillStyle = scene.accent.core;
@@ -471,7 +550,8 @@ function drawType(ctx, layout, scene, frame) {
   fillTracked(ctx, indexLabel, card.x, card.y + s * 0.016, s * 0.004, "left");
 
   const cityWord = scene.cityCount === 1 ? "city" : "cities";
-  const headline = outro ? `${scene.cityCount} ${cityWord}` : `${stop.city}, ${stop.state}`;
+  const where = stop.county || stop.state;
+  const headline = outro ? `${scene.cityCount} ${cityWord}` : `${stop.city}, ${where}`;
   const headlineSize = fitFont(ctx, headline, card.w, s * (portrait ? 0.078 : 0.048), 400, SERIF, true);
   ctx.fillStyle = scene.palette.ink;
   ctx.fillText(headline, card.x, card.y + s * (portrait ? 0.055 : 0.042));
@@ -485,9 +565,13 @@ function drawType(ctx, layout, scene, frame) {
     ctx.fillText(detail, card.x, cursor);
     cursor += detailSize * 1.35;
   }
-  const when = outro ? scene.range : scene.rangeFor(stop);
+  let when = outro ? scene.range : scene.rangeFor(stop);
+  if (!outro && scene.valueLabel && stop.value != null) {
+    when = [when, `${formatValue(stop.value)} ${scene.valueLabel}`].filter(Boolean).join(" · ");
+  }
   if (when) {
-    setFont(ctx, 500, s * (portrait ? 0.034 : 0.022), SANS);
+    const whenSize = s * (portrait ? 0.034 : 0.022);
+    fitFont(ctx, when, card.w, whenSize, 500, SANS);
     ctx.fillStyle = scene.palette.ink;
     ctx.fillText(when, card.x, cursor);
   }
@@ -524,7 +608,7 @@ function drawChrome(ctx, layout, scene, progress) {
     ctx.fillStyle = palette.muted;
     ctx.textAlign = "right";
     ctx.textBaseline = "bottom";
-    fillTracked(ctx, "TOURFRAME", x1, y - layout.s * 0.012, layout.s * 0.004, "right");
+    fillTracked(ctx, "DATA TO MAP", x1, y - layout.s * 0.012, layout.s * 0.0032, "right");
   }
 }
 
@@ -541,6 +625,7 @@ export function drawFrame(ctx, scene, t) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(layout.base, 0, 0);
   drawHighlights(ctx, layout, frame, scene.accent, scene.palette);
+  drawLegend(ctx, layout, scene);
   drawRoute(ctx, layout, frame, scene.accent);
   drawPins(ctx, layout, frame, scene.accent, scene.palette);
   if (frame.mode === "outro") drawLabels(ctx, layout, scene.accent, scene.palette);
