@@ -508,7 +508,7 @@ function countyNameLabels(ctx, projection, features, placed, s) {
     const xy = projection([spot.lon, spot.lat]);
     const edge = projection([spot.lon + spot.span / 2, spot.lat]);
     if (!xy || !edge) continue;
-    const [[, y0], [, y1]] = path.bounds(feature);
+    const [[x0, y0], [x1, y1]] = path.bounds(feature);
     const bw = Math.max(8, Math.abs(edge[0] - xy[0]) * 2 * 0.92);
     const bh = Math.max(8, y1 - y0);
     let size = Math.min(bh * 0.42, cap, bw / Math.max(1, text.length * 0.62));
@@ -518,11 +518,49 @@ function countyNameLabels(ctx, projection, features, placed, s) {
     size = Math.min(size, cap, bh * 0.5);
     let x = xy[0];
     let y = xy[1];
+    y = Math.min(y1 - size * 0.55, Math.max(y0 + size * 0.55, y));
+    x = Math.min(x1 - 4, Math.max(x0 + 4, x));
     const nearPin = placed.some((stop) => Math.hypot(stop.x - x, stop.y - y) < Math.max(7, size));
-    if (nearPin) y += size * 0.72;
-    labels.push({ text, x, y, size });
+    if (nearPin) y = Math.min(y1 - size * 0.45, y + size * 0.7);
+    labels.push({ text, x, y, size, w: text.length * size * 0.64, h: size * 1.15 });
   }
+  separateCountyNames(labels);
   return labels;
+}
+
+function separateCountyNames(labels) {
+  for (let pass = 0; pass < 6; pass++) {
+    for (let i = 0; i < labels.length; i++) {
+      for (let j = i + 1; j < labels.length; j++) {
+        const a = labels[i];
+        const b = labels[j];
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const overlapX = (a.w + b.w) / 2 + 2 - Math.abs(dx);
+        const overlapY = (a.h + b.h) / 2 + 1 - Math.abs(dy);
+        if (overlapX <= 0 || overlapY <= 0) continue;
+        if (overlapY < overlapX) {
+          const dir = dy >= 0 ? 1 : -1;
+          const push = overlapY * 0.55;
+          a.y -= dir * push;
+          b.y += dir * push;
+        } else {
+          const dir = dx >= 0 ? 1 : -1;
+          const push = overlapX * 0.55;
+          a.x -= dir * push;
+          b.x += dir * push;
+        }
+        if (pass >= 3) {
+          a.size *= 0.94;
+          a.w *= 0.94;
+          a.h *= 0.94;
+          b.size *= 0.94;
+          b.w *= 0.94;
+          b.h *= 0.94;
+        }
+      }
+    }
+  }
 }
 
 function drawCountyNames(ctx, layout, palette) {
