@@ -26,6 +26,7 @@ export const ACCENTS = {
   blue: { id: "blue", label: "Signal", core: "#5ec8ff", hot: "#e7f6ff", deep: "#0c5f8a" },
   violet: { id: "violet", label: "Violet", core: "#c4a1ff", hot: "#f4edff", deep: "#5b2d91" },
   mint: { id: "mint", label: "Mint", core: "#3ddec0", hot: "#e7fff8", deep: "#0d6b5c" },
+  crimson: { id: "crimson", label: "Crimson", core: "#e23b3b", hot: "#ffd6d2", deep: "#8d1d1d" },
 };
 
 let grainCanvas = null;
@@ -116,7 +117,7 @@ const layoutCache = new WeakMap();
 function layoutKey(scene, width, height) {
   let sum = width * 13 + height;
   for (const stop of scene.stops) sum += stop.lat * 1000 + stop.lon + stop.count;
-  return `${sum}:${scene.stops.length}`;
+  return `${scene.palette?.id || "tour"}:${sum}:${scene.stops.length}`;
 }
 
 function ensureLayout(ctx, scene) {
@@ -146,7 +147,12 @@ function ensureLayout(ctx, scene) {
   const base = document.createElement("canvas");
   base.width = width;
   base.height = height;
-  drawBase(base.getContext("2d", { alpha: false }), { ...box, projection, features: scene.features });
+  drawBase(base.getContext("2d", { alpha: false }), {
+    ...box,
+    projection,
+    features: scene.features,
+    palette: scene.palette,
+  });
 
   const entry = { key, ...box, projection, placed, segments, base, features: scene.features };
   layoutCache.set(ctx.canvas, entry);
@@ -154,20 +160,22 @@ function ensureLayout(ctx, scene) {
 }
 
 function drawBase(ctx, layout) {
-  const { width, height, map, s, projection, features } = layout;
-  ctx.fillStyle = "#0e0d0b";
+  const { width, height, map, s, projection, features, palette } = layout;
+  ctx.fillStyle = palette.paper;
   ctx.fillRect(0, 0, width, height);
 
-  const light = ctx.createRadialGradient(width * 0.5, map.y + map.h * 0.42, s * 0.02, width * 0.5, map.y + map.h * 0.48, map.w * 0.48);
-  light.addColorStop(0, "rgba(86, 58, 32, 0.35)");
-  light.addColorStop(1, "rgba(14, 13, 11, 0)");
-  ctx.fillStyle = light;
-  ctx.fillRect(0, 0, width, height);
+  if (palette.glow) {
+    const light = ctx.createRadialGradient(width * 0.5, map.y + map.h * 0.42, s * 0.02, width * 0.5, map.y + map.h * 0.48, map.w * 0.48);
+    light.addColorStop(0, palette.glow);
+    light.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = light;
+    ctx.fillRect(0, 0, width, height);
+  }
 
   const path = geoPath(projection, ctx);
   ctx.lineWidth = Math.max(0.8, s * 0.00125);
-  ctx.strokeStyle = "rgba(244, 239, 230, 0.32)";
-  ctx.fillStyle = "#262119";
+  ctx.strokeStyle = palette.line;
+  ctx.fillStyle = palette.land;
   ctx.lineJoin = "round";
   for (const feature of features) {
     ctx.beginPath();
@@ -182,16 +190,18 @@ function drawBase(ctx, layout) {
   ctx.clip();
   const vignette = ctx.createRadialGradient(width * 0.5, map.y + map.h * 0.5, map.h * 0.2, width * 0.5, map.y + map.h * 0.5, map.w * 0.55);
   vignette.addColorStop(0, "rgba(0, 0, 0, 0)");
-  vignette.addColorStop(1, "rgba(0, 0, 0, 0.38)");
+  vignette.addColorStop(1, `rgba(0, 0, 0, ${palette.vignette})`);
   ctx.fillStyle = vignette;
   ctx.fillRect(map.x, map.y, map.w, map.h);
   ctx.restore();
 
-  ctx.save();
-  ctx.globalAlpha = 0.16;
-  ctx.fillStyle = grainPattern(ctx);
-  ctx.fillRect(0, 0, width, height);
-  ctx.restore();
+  if (palette.grain) {
+    ctx.save();
+    ctx.globalAlpha = palette.grain;
+    ctx.fillStyle = grainPattern(ctx);
+    ctx.fillRect(0, 0, width, height);
+    ctx.restore();
+  }
 }
 
 function sampleFrame(n, t) {
@@ -292,7 +302,7 @@ function drawRoute(ctx, layout, frame, accent) {
   }
 }
 
-function drawHighlights(ctx, layout, frame, accent) {
+function drawHighlights(ctx, layout, frame, accent, palette) {
   const arrived = new Set();
   const limit = frame.mode === "intro" ? -1 : frame.slot;
   for (let i = 0; i <= limit && i < layout.placed.length; i++) {
@@ -305,11 +315,11 @@ function drawHighlights(ctx, layout, frame, accent) {
   for (const feature of layout.features) {
     if (arrived.has(feature.properties.abbr)) path(feature);
   }
-  ctx.fillStyle = rgba(accent.core, 0.16);
+  ctx.fillStyle = rgba(accent.core, palette?.wash ?? 0.16);
   ctx.fill();
 }
 
-function drawPins(ctx, layout, frame, accent) {
+function drawPins(ctx, layout, frame, accent, palette) {
   const { s } = layout;
   const r = Math.max(2.2, s * 0.0046);
   for (let i = 0; i < layout.placed.length; i++) {
@@ -325,13 +335,13 @@ function drawPins(ctx, layout, frame, accent) {
     ctx.arc(stop.x, stop.y, r * (current ? 5.5 : 3.4), 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.fillStyle = current ? accent.hot : "#f4efe6";
+    ctx.fillStyle = current ? (palette.pin === "core" ? accent.core : accent.hot) : palette.ink;
     ctx.arc(stop.x, stop.y, r * scale, 0, Math.PI * 2);
     ctx.fill();
     if (current) {
       const ring = smooth(Math.min(1, frame.local / 0.7));
       ctx.beginPath();
-      ctx.strokeStyle = rgba(accent.hot, 0.65 * (1 - ring));
+      ctx.strokeStyle = rgba(palette.pin === "core" ? accent.core : accent.hot, 0.65 * (1 - ring));
       ctx.lineWidth = Math.max(1, s * 0.0016);
       ctx.arc(stop.x, stop.y, r * (2.2 + ring * 7), 0, Math.PI * 2);
       ctx.stroke();
@@ -339,7 +349,7 @@ function drawPins(ctx, layout, frame, accent) {
   }
 }
 
-function drawLabels(ctx, layout, accent) {
+function drawLabels(ctx, layout, accent, palette) {
   const { s, map, margin } = layout;
   const size = Math.max(10, s * 0.018);
   setFont(ctx, 600, size, SANS);
@@ -366,9 +376,9 @@ function drawLabels(ctx, layout, accent) {
     placed.push(box);
     ctx.textAlign = align;
     ctx.lineWidth = Math.max(3, s * 0.004);
-    ctx.strokeStyle = "rgba(14, 13, 11, 0.88)";
+    ctx.strokeStyle = palette.halo;
     ctx.strokeText(text, x, y);
-    ctx.fillStyle = index === 0 || index === layout.placed.length - 1 ? accent.hot : "#f4efe6";
+    ctx.fillStyle = index === 0 || index === layout.placed.length - 1 ? accent.core : palette.ink;
     ctx.fillText(text, x, y);
   }
 }
@@ -410,7 +420,8 @@ function drawType(ctx, layout, scene, frame) {
   ctx.textBaseline = "top";
   ctx.textAlign = "left";
 
-  const kicker = (scene.subtitle || "U.S. Tour").toUpperCase();
+  const palette = scene.palette;
+  const kicker = (scene.subtitle || palette.subtitleSuffix || "U.S. Tour").toUpperCase();
   const kickerSize = s * (portrait ? 0.028 : 0.021);
   setFont(ctx, 600, kickerSize, SANS);
   ctx.fillStyle = scene.accent.core;
@@ -418,7 +429,7 @@ function drawType(ctx, layout, scene, frame) {
 
   const artist = scene.artist || "Untitled";
   const artistSize = fitFont(ctx, artist, layout.titleWidth, s * (portrait ? 0.092 : 0.078), 400, SERIF, true);
-  ctx.fillStyle = "#f6f1e8";
+  ctx.fillStyle = palette.ink;
   ctx.fillText(artist, margin, margin + kickerSize * 1.7);
 
   if (!portrait) {
@@ -426,14 +437,14 @@ function drawType(ctx, layout, scene, frame) {
     if (span) {
       const spanSize = s * 0.02;
       setFont(ctx, 500, spanSize, SANS);
-      ctx.fillStyle = "rgba(246, 241, 232, 0.72)";
+      ctx.fillStyle = palette.muted;
       ctx.textAlign = "right";
       fitFont(ctx, span, width * 0.3, spanSize, 500, SANS);
       ctx.fillText(span, width - margin, margin);
     }
   } else if (scene.span) {
     setFont(ctx, 500, s * 0.028, SANS);
-    ctx.fillStyle = "rgba(246, 241, 232, 0.7)";
+    ctx.fillStyle = palette.muted;
     ctx.fillText(scene.span, margin, margin + kickerSize * 1.7 + artistSize * 1.05);
   }
   ctx.restore();
@@ -451,31 +462,33 @@ function drawType(ctx, layout, scene, frame) {
   ctx.fillRect(card.x, card.y, rule, Math.max(2, s * 0.003));
 
   const indexLabel = outro
-    ? "FULL ROUTE"
+    ? (scene.palette.endKicker || "FULL ROUTE")
     : `${String(frame.slot + 1).padStart(2, "0")}  /  ${String(layout.placed.length).padStart(2, "0")}`;
   setFont(ctx, 600, s * (portrait ? 0.026 : 0.018), SANS);
-  ctx.fillStyle = scene.accent.hot;
+  ctx.fillStyle = scene.accent.core;
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
   fillTracked(ctx, indexLabel, card.x, card.y + s * 0.016, s * 0.004, "left");
 
-  const headline = outro ? `${scene.cityCount} cities` : `${stop.city}, ${stop.state}`;
+  const cityWord = scene.cityCount === 1 ? "city" : "cities";
+  const headline = outro ? `${scene.cityCount} ${cityWord}` : `${stop.city}, ${stop.state}`;
   const headlineSize = fitFont(ctx, headline, card.w, s * (portrait ? 0.078 : 0.048), 400, SERIF, true);
-  ctx.fillStyle = "#f6f1e8";
+  ctx.fillStyle = scene.palette.ink;
   ctx.fillText(headline, card.x, card.y + s * (portrait ? 0.055 : 0.042));
 
-  const detail = outro ? `${scene.showCount} shows` : stop.venue;
+  const eventWord = scene.showCount === 1 ? scene.noun : scene.nouns;
+  const detail = outro ? `${scene.showCount} ${eventWord}` : stop.venue;
   let cursor = card.y + s * (portrait ? 0.055 : 0.042) + headlineSize * 1.12;
   if (detail) {
     const detailSize = fitFont(ctx, detail, card.w, s * (portrait ? 0.03 : 0.02), 500, SANS);
-    ctx.fillStyle = "rgba(246, 241, 232, 0.78)";
+    ctx.fillStyle = scene.palette.muted;
     ctx.fillText(detail, card.x, cursor);
     cursor += detailSize * 1.35;
   }
   const when = outro ? scene.range : scene.rangeFor(stop);
   if (when) {
     setFont(ctx, 500, s * (portrait ? 0.034 : 0.022), SANS);
-    ctx.fillStyle = "rgba(246, 241, 232, 0.92)";
+    ctx.fillStyle = scene.palette.ink;
     ctx.fillText(when, card.x, cursor);
   }
   ctx.restore();
@@ -483,17 +496,18 @@ function drawType(ctx, layout, scene, frame) {
 
 function drawChrome(ctx, layout, scene, progress) {
   const inset = layout.margin * 0.42;
-  ctx.strokeStyle = "rgba(244, 239, 230, 0.32)";
+  const palette = scene.palette;
+  ctx.strokeStyle = palette.frame;
   ctx.lineWidth = Math.max(1, layout.s * 0.0013);
   ctx.strokeRect(inset + 0.5, inset + 0.5, layout.width - inset * 2 - 1, layout.height - inset * 2 - 1);
-  ctx.strokeStyle = "rgba(244, 239, 230, 0.12)";
+  ctx.strokeStyle = palette.frameInner;
   ctx.strokeRect(inset + 6.5, inset + 6.5, layout.width - inset * 2 - 13, layout.height - inset * 2 - 13);
 
   const y = layout.height - layout.margin * 0.48;
   const x0 = layout.margin;
   const x1 = layout.width - layout.margin;
   ctx.lineCap = "round";
-  ctx.strokeStyle = "rgba(244, 239, 230, 0.16)";
+  ctx.strokeStyle = palette.track;
   ctx.lineWidth = Math.max(1.5, layout.s * 0.0022);
   ctx.beginPath();
   ctx.moveTo(x0, y);
@@ -507,7 +521,7 @@ function drawChrome(ctx, layout, scene, progress) {
 
   if (scene.credit) {
     setFont(ctx, 600, layout.s * 0.014, SANS);
-    ctx.fillStyle = "rgba(246, 241, 232, 0.45)";
+    ctx.fillStyle = palette.muted;
     ctx.textAlign = "right";
     ctx.textBaseline = "bottom";
     fillTracked(ctx, "TOURFRAME", x1, y - layout.s * 0.012, layout.s * 0.004, "right");
@@ -526,10 +540,10 @@ export function drawFrame(ctx, scene, t) {
   const frame = sampleFrame(layout.placed.length, Math.min(1, Math.max(0, t)));
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.drawImage(layout.base, 0, 0);
-  drawHighlights(ctx, layout, frame, scene.accent);
+  drawHighlights(ctx, layout, frame, scene.accent, scene.palette);
   drawRoute(ctx, layout, frame, scene.accent);
-  drawPins(ctx, layout, frame, scene.accent);
-  if (frame.mode === "outro") drawLabels(ctx, layout, scene.accent);
+  drawPins(ctx, layout, frame, scene.accent, scene.palette);
+  if (frame.mode === "outro") drawLabels(ctx, layout, scene.accent, scene.palette);
   drawType(ctx, layout, scene, frame);
   drawChrome(ctx, layout, scene, routeProgress(frame, layout.placed.length));
   return frame;

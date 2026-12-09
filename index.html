@@ -1,10 +1,10 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-look="night">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0c0b09">
-  <meta name="description" content="Turn a list of concert dates into a map animation you can post.">
+  <meta name="description" content="Turn dated stops into a map animation you can post. Tours, road trips, seasons, and trails, on a map of the United States.">
   <meta name="robots" content="noindex">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -24,18 +24,26 @@
         <span class="mark" aria-hidden="true"></span>
         <div>
           <h1>Tourframe</h1>
-          <p>Turn a list of shows into a map you can post.</p>
+          <p id="tagline">Turn dated stops into a map you can post.</p>
         </div>
       </header>
 
-      <label class="field" for="artist">Artist</label>
+      <div class="segmented themes" role="radiogroup" aria-label="Theme">
+        <button type="button" role="radio" data-theme="tour" aria-checked="true">Tour</button>
+        <button type="button" role="radio" data-theme="drive" aria-checked="false">Road trip</button>
+        <button type="button" role="radio" data-theme="season" aria-checked="false">Season</button>
+        <button type="button" role="radio" data-theme="trail" aria-checked="false">Trail</button>
+      </div>
+      <p id="theme-blurb" class="hint theme-blurb">Concert dates, city by city.</p>
+
+      <label class="field" id="artist-label" for="artist">Artist</label>
       <input id="artist" class="text" type="text" autocomplete="off" autocapitalize="words" placeholder="Artist name" enterkeyhint="done">
 
       <label class="field" for="deck">Subtitle</label>
       <input id="deck" class="text" type="text" autocomplete="off" autocapitalize="words" placeholder="2026 U.S. Tour" enterkeyhint="done">
 
       <div class="row-label">
-        <label class="field" for="data">Shows</label>
+        <label class="field" id="data-label" for="data">Shows</label>
         <span class="row-actions">
           <button type="button" id="sample">Billy Strings sample</button>
           <button type="button" id="clear">Clear</button>
@@ -47,15 +55,15 @@
           Import a file
           <input id="file" type="file" accept=".csv,.txt,.json,text/csv,text/plain,application/json">
         </label>
-        <p class="hint">One show per line. Drop a .csv, .txt, or .json file here.</p>
+        <p id="hint" class="hint">One show per line. Drop a .csv, .txt, or .json file here.</p>
       </div>
       <p id="status" class="status" aria-live="polite">Loading the map…</p>
       <ul id="problems" class="problems"></ul>
 
       <details class="format">
         <summary>How to format the list</summary>
-        <p>Use a header, then one show per line. Tabs from a spreadsheet work too.</p>
-        <pre>date,city,state,venue
+        <p id="format-lead">Use a header, then one show per line. Tabs from a spreadsheet work too.</p>
+        <pre id="format-pre">date,city,state,venue
 2026-04-02, Tampa, FL, Benchmark International Arena
 Apr 10 2026, Savannah, GA, Enmarket Arena</pre>
         <p>Dates can be <code>2026-04-02</code>, <code>4/2/2026</code>, or <code>Apr 2 2026</code>. Pipes work when a venue has commas:</p>
@@ -84,6 +92,7 @@ Apr 10 2026, Savannah, GA, Enmarket Arena</pre>
           <button type="button" class="swatch" data-accent="blue" aria-pressed="false" aria-label="Signal blue"><span style="background:#5ec8ff"></span></button>
           <button type="button" class="swatch" data-accent="violet" aria-pressed="false" aria-label="Violet"><span style="background:#c4a1ff"></span></button>
           <button type="button" class="swatch" data-accent="mint" aria-pressed="false" aria-label="Mint"><span style="background:#3ddec0"></span></button>
+          <button type="button" class="swatch" data-accent="crimson" aria-pressed="false" aria-label="Crimson"><span style="background:#e23b3b"></span></button>
           <label class="custom" title="Custom color">
             <span class="sr">Custom color</span>
             <input id="custom-accent" type="color" value="#ff7a3d">
@@ -93,7 +102,7 @@ Apr 10 2026, Savannah, GA, Enmarket Arena</pre>
 
       <div class="frame">
         <p id="loading" class="loading">Loading the map…</p>
-        <canvas id="stage" role="img" aria-label="Tour map"></canvas>
+        <canvas id="stage" role="img" aria-label="Map"></canvas>
       </div>
 
       <div class="transport">
@@ -116,7 +125,7 @@ Apr 10 2026, Savannah, GA, Enmarket Arena</pre>
         <button type="button" id="share-video">Share video</button>
         <button type="button" id="save-poster">Save poster</button>
       </div>
-      <p class="export-note">Video is an H.264 MP4 at 1080p, 16:9, square, or vertical. The poster is the frame you’re looking at.</p>
+      <p class="export-note">Save video tries an H.264 MP4 first, then a recording if this browser refuses that format. The poster is the frame you’re looking at.</p>
     </section>
   </div>
   <p id="live" class="sr" aria-live="polite"></p>

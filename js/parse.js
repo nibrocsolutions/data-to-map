@@ -14,9 +14,10 @@ const HEADER_FIELDS = {
   city: "city", town: "city",
   state: "state", st: "state", region: "state",
   venue: "venue", location: "venue", place: "venue",
+  note: "venue", notes: "venue", opponent: "venue", event: "venue", detail: "venue",
   lat: "lat", latitude: "lat",
   lon: "lon", lng: "lon", longitude: "lon",
-  artist: "artist",
+  artist: "artist", team: "artist", name: "artist", trip: "artist",
 };
 
 function iso(y, m, d) {
@@ -254,9 +255,9 @@ export function formatSpan(start, end) {
   return `${MONTH_LABEL[a.m - 1]} ${a.y} – ${MONTH_LABEL[b.m - 1]} ${b.y}`;
 }
 
-export function autoSubtitle(shows) {
-  if (!shows.length) return "U.S. Tour";
+export function autoSubtitle(shows, suffix = "U.S. Tour") {
+  if (!shows.length) return suffix;
   const years = [...new Set(shows.map((show) => show.date.slice(0, 4)))].sort();
-  if (years.length === 1) return `${years[0]} U.S. Tour`;
-  return `${years[0]}–${years[years.length - 1]} U.S. Tour`;
+  if (years.length === 1) return `${years[0]} ${suffix}`;
+  return `${years[0]}–${years[years.length - 1]} ${suffix}`;
 }
