@@ -167,7 +167,7 @@ function ensureLayout(ctx, scene) {
     palette: scene.palette,
   });
 
-  const names = countyNameLabels(ctx, projection, scene.features, placed, box.s);
+  const names = countyNameLabels(ctx, projection, scene.features, box.s);
   const entry = { key, ...box, projection, placed, segments, base, features: scene.features, names };
   layoutCache.set(ctx.canvas, entry);
   return entry;
@@ -459,43 +459,23 @@ function geoBox(feature) {
   return [minX, minY, maxX, maxY];
 }
 
-/** A point in the widest east-west stretch of the county, plus that width in degrees. */
-function widestPoint(feature) {
-  const [minX, minY, maxX, maxY] = geoBox(feature);
-  const rows = 11;
-  const cols = 28;
-  let best = null;
-  for (let row = 1; row < rows; row++) {
-    const lat = minY + (maxY - minY) * (row / rows);
-    let run = 0;
-    let runStart = 0;
-    let bestRun = 0;
-    let bestLon = null;
-    for (let col = 0; col <= cols; col++) {
-      const lon = minX + (maxX - minX) * (col / cols);
-      const inside = col < cols && geoContains(feature, [lon, lat]);
-      if (inside) {
-        if (run === 0) runStart = col;
-        run += 1;
-      }
-      if (!inside && run) {
-        if (run > bestRun) {
-          bestRun = run;
-          bestLon = minX + (maxX - minX) * ((runStart + col - 1) / 2) / cols;
-        }
-        run = 0;
-      }
-    }
-    if (bestLon != null && (!best || bestRun > best.run)) {
-      best = { run: bestRun, lon: bestLon, lat, span: (maxX - minX) * (bestRun / cols) };
+function widthAt(feature, lat, minX, maxX) {
+  const cols = 36;
+  let best = 0;
+  let run = 0;
+  for (let col = 0; col <= cols; col++) {
+    const lon = minX + (maxX - minX) * (col / cols);
+    const inside = col < cols && geoContains(feature, [lon, lat]);
+    if (inside) run += 1;
+    else {
+      best = Math.max(best, run);
+      run = 0;
     }
   }
-  if (best) return best;
-  const centroid = geoCentroid(feature);
-  return centroid ? { lon: centroid[0], lat: centroid[1], span: (maxX - minX) * 0.4 } : null;
+  return (maxX - minX) * (best / cols);
 }
 
-function countyNameLabels(ctx, projection, features, placed, s) {
+function countyNameLabels(ctx, projection, features, s) {
   if (!features?.some((feature) => feature.properties?.fips)) return [];
   const path = geoPath(projection);
   const cap = features.length <= 12 ? s * 0.034 : s * 0.018;
@@ -503,64 +483,24 @@ function countyNameLabels(ctx, projection, features, placed, s) {
   for (const feature of features) {
     const text = feature.properties.name;
     if (!text) continue;
-    const spot = widestPoint(feature);
-    if (!spot) continue;
-    const xy = projection([spot.lon, spot.lat]);
-    const edge = projection([spot.lon + spot.span / 2, spot.lat]);
-    if (!xy || !edge) continue;
-    const [[x0, y0], [x1, y1]] = path.bounds(feature);
-    const bw = Math.max(8, Math.abs(edge[0] - xy[0]) * 2 * 0.92);
+    const centroid = geoCentroid(feature);
+    if (!centroid) continue;
+    const xy = projection(centroid);
+    if (!xy) continue;
+    const [minX, , maxX] = geoBox(feature);
+    const span = widthAt(feature, centroid[1], minX, maxX);
+    const edge = projection([centroid[0] + span / 2, centroid[1]]);
+    const [[, y0], [, y1]] = path.bounds(feature);
+    const bw = Math.max(8, edge ? Math.abs(edge[0] - xy[0]) * 2 * 0.9 : 8);
     const bh = Math.max(8, y1 - y0);
-    let size = Math.min(bh * 0.42, cap, bw / Math.max(1, text.length * 0.62));
+    let size = Math.min(bh * 0.38, cap, bw / Math.max(1, text.length * 0.62));
     ctx.font = `600 ${Math.max(4, size)}px ${SANS}`;
     const measured = ctx.measureText(text).width;
     if (measured > bw && measured > 0) size *= bw / measured;
-    size = Math.min(size, cap, bh * 0.5);
-    let x = xy[0];
-    let y = xy[1];
-    y = Math.min(y1 - size * 0.55, Math.max(y0 + size * 0.55, y));
-    x = Math.min(x1 - 4, Math.max(x0 + 4, x));
-    const nearPin = placed.some((stop) => Math.hypot(stop.x - x, stop.y - y) < Math.max(7, size));
-    if (nearPin) y = Math.min(y1 - size * 0.45, y + size * 0.7);
-    labels.push({ text, x, y, size, w: text.length * size * 0.64, h: size * 1.15 });
+    size = Math.min(size, cap, bh * 0.46);
+    labels.push({ text, x: xy[0], y: xy[1], size });
   }
-  separateCountyNames(labels);
   return labels;
-}
-
-function separateCountyNames(labels) {
-  for (let pass = 0; pass < 6; pass++) {
-    for (let i = 0; i < labels.length; i++) {
-      for (let j = i + 1; j < labels.length; j++) {
-        const a = labels[i];
-        const b = labels[j];
-        const dx = b.x - a.x;
-        const dy = b.y - a.y;
-        const overlapX = (a.w + b.w) / 2 + 2 - Math.abs(dx);
-        const overlapY = (a.h + b.h) / 2 + 1 - Math.abs(dy);
-        if (overlapX <= 0 || overlapY <= 0) continue;
-        if (overlapY < overlapX) {
-          const dir = dy >= 0 ? 1 : -1;
-          const push = overlapY * 0.55;
-          a.y -= dir * push;
-          b.y += dir * push;
-        } else {
-          const dir = dx >= 0 ? 1 : -1;
-          const push = overlapX * 0.55;
-          a.x -= dir * push;
-          b.x += dir * push;
-        }
-        if (pass >= 3) {
-          a.size *= 0.94;
-          a.w *= 0.94;
-          a.h *= 0.94;
-          b.size *= 0.94;
-          b.w *= 0.94;
-          b.h *= 0.94;
-        }
-      }
-    }
-  }
 }
 
 function drawCountyNames(ctx, layout, palette) {
