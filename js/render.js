@@ -1,4 +1,4 @@
-import { geoAlbers, geoAlbersUsa, geoCentroid, geoPath } from "./vendor/d3-geo.js";
+import { geoAlbers, geoAlbersUsa, geoCentroid, geoContains, geoPath } from "./vendor/d3-geo.js";
 import { formatValue } from "./parse.js";
 
 const SERIF = '"Instrument Serif", Palatino, "Palatino Linotype", serif';
@@ -167,7 +167,8 @@ function ensureLayout(ctx, scene) {
     palette: scene.palette,
   });
 
-  const entry = { key, ...box, projection, placed, segments, base, features: scene.features };
+  const names = countyNameLabels(ctx, projection, scene.features, placed, box.s);
+  const entry = { key, ...box, projection, placed, segments, base, features: scene.features, names };
   layoutCache.set(ctx.canvas, entry);
   return entry;
 }
@@ -439,6 +440,106 @@ function drawPins(ctx, layout, frame, accent, palette) {
   }
 }
 
+function geoBox(feature) {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  const walk = (coords) => {
+    if (typeof coords[0] === "number") {
+      minX = Math.min(minX, coords[0]);
+      maxX = Math.max(maxX, coords[0]);
+      minY = Math.min(minY, coords[1]);
+      maxY = Math.max(maxY, coords[1]);
+      return;
+    }
+    for (const part of coords) walk(part);
+  };
+  walk(feature.geometry.coordinates);
+  return [minX, minY, maxX, maxY];
+}
+
+/** A point in the widest east-west stretch of the county, plus that width in degrees. */
+function widestPoint(feature) {
+  const [minX, minY, maxX, maxY] = geoBox(feature);
+  const rows = 11;
+  const cols = 28;
+  let best = null;
+  for (let row = 1; row < rows; row++) {
+    const lat = minY + (maxY - minY) * (row / rows);
+    let run = 0;
+    let runStart = 0;
+    let bestRun = 0;
+    let bestLon = null;
+    for (let col = 0; col <= cols; col++) {
+      const lon = minX + (maxX - minX) * (col / cols);
+      const inside = col < cols && geoContains(feature, [lon, lat]);
+      if (inside) {
+        if (run === 0) runStart = col;
+        run += 1;
+      }
+      if (!inside && run) {
+        if (run > bestRun) {
+          bestRun = run;
+          bestLon = minX + (maxX - minX) * ((runStart + col - 1) / 2) / cols;
+        }
+        run = 0;
+      }
+    }
+    if (bestLon != null && (!best || bestRun > best.run)) {
+      best = { run: bestRun, lon: bestLon, lat, span: (maxX - minX) * (bestRun / cols) };
+    }
+  }
+  if (best) return best;
+  const centroid = geoCentroid(feature);
+  return centroid ? { lon: centroid[0], lat: centroid[1], span: (maxX - minX) * 0.4 } : null;
+}
+
+function countyNameLabels(ctx, projection, features, placed, s) {
+  if (!features?.some((feature) => feature.properties?.fips)) return [];
+  const path = geoPath(projection);
+  const cap = features.length <= 12 ? s * 0.034 : s * 0.018;
+  const labels = [];
+  for (const feature of features) {
+    const text = feature.properties.name;
+    if (!text) continue;
+    const spot = widestPoint(feature);
+    if (!spot) continue;
+    const xy = projection([spot.lon, spot.lat]);
+    const edge = projection([spot.lon + spot.span / 2, spot.lat]);
+    if (!xy || !edge) continue;
+    const [[, y0], [, y1]] = path.bounds(feature);
+    const bw = Math.max(8, Math.abs(edge[0] - xy[0]) * 2 * 0.92);
+    const bh = Math.max(8, y1 - y0);
+    let size = Math.min(bh * 0.42, cap, bw / Math.max(1, text.length * 0.62));
+    ctx.font = `600 ${Math.max(4, size)}px ${SANS}`;
+    const measured = ctx.measureText(text).width;
+    if (measured > bw && measured > 0) size *= bw / measured;
+    size = Math.min(size, cap, bh * 0.5);
+    let x = xy[0];
+    let y = xy[1];
+    const nearPin = placed.some((stop) => Math.hypot(stop.x - x, stop.y - y) < Math.max(7, size));
+    if (nearPin) y += size * 0.72;
+    labels.push({ text, x, y, size });
+  }
+  return labels;
+}
+
+function drawCountyNames(ctx, layout, palette) {
+  if (!layout.names?.length) return;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.lineJoin = "round";
+  for (const label of layout.names) {
+    ctx.font = `600 ${label.size}px ${SANS}`;
+    ctx.lineWidth = Math.max(2, label.size * 0.32);
+    ctx.strokeStyle = palette.halo;
+    ctx.strokeText(label.text, label.x, label.y);
+    ctx.fillStyle = palette.ink;
+    ctx.fillText(label.text, label.x, label.y);
+  }
+}
+
 function drawLabels(ctx, layout, accent, palette) {
   const { s, map, margin } = layout;
   const size = Math.max(10, s * 0.018);
@@ -640,13 +741,16 @@ export function drawFrame(ctx, scene, t) {
   ctx.drawImage(layout.base, 0, 0);
   if (scene.grain !== "places") {
     drawHighlights(ctx, layout, frame, scene.accent, scene.palette);
-    drawLegend(ctx, layout, scene);
   }
+  drawCountyNames(ctx, layout, scene.palette);
+  if (scene.grain !== "places") drawLegend(ctx, layout, scene);
   if (!(scene.grain === "regions" && scene.mapId === "nc")) {
     drawRoute(ctx, layout, frame, scene.accent);
   }
   drawPins(ctx, layout, frame, scene.accent, scene.palette);
-  if (frame.mode === "outro") drawLabels(ctx, layout, scene.accent, scene.palette);
+  if (frame.mode === "outro" && !(scene.mapId === "nc" && scene.grain === "regions")) {
+    drawLabels(ctx, layout, scene.accent, scene.palette);
+  }
   drawType(ctx, layout, scene, frame);
   drawChrome(ctx, layout, scene, routeProgress(frame, layout.placed.length));
   return frame;
